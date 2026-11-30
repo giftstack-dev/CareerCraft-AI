@@ -8,7 +8,10 @@ import {
   authApiRequest,
   clearContainer,
   el,
+  formatCvConfirmationStatus,
+  formatCvParsingStatus,
   formatDateTime,
+  renderSkeletonList,
   statusBadgeClass,
 } from './workspace-utils.js';
 
@@ -26,12 +29,28 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   let cvItems = [];
   let selectedCv = null;
+  let parsingCvId = null;
 
   async function loadHistory(selectId = null) {
-    const res = await authApiRequest(session, '/api/cv', { method: 'GET' });
+    if (cvItems.length === 0) {
+      renderSkeletonList(historyList, 3);
+    }
+    let slowNoticeShown = false;
+    const res = await authApiRequest(session, '/api/cv', {
+      method: 'GET',
+      onSlowRequest: (msg) => {
+        slowNoticeShown = true;
+        showAlert(alertBox, msg || 'Loading uploaded CVs...', 'info');
+      },
+    });
+    historyList.removeAttribute('aria-busy');
     if (!res.success || !res.data) {
+      clearContainer(historyList);
       showAlert(alertBox, res.message || 'Could not load uploaded CVs.', 'error');
       return;
+    }
+    if (slowNoticeShown) {
+      clearAlert(alertBox);
     }
     cvItems = res.data.items || [];
     if (selectId) {
@@ -85,6 +104,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
 
   function renderHistory() {
+    historyList.removeAttribute('aria-busy');
     clearContainer(historyList);
     if (cvItems.length === 0) {
       historyList.appendChild(
@@ -97,6 +117,8 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     cvItems.forEach((cv) => {
       const isSelected = selectedCv && selectedCv.id === cv.id;
+      const isParsingThis = Boolean(parsingCvId === cv.id || cv.parsing_status === 'extracting');
+      const effectiveParsingStatus = isParsingThis ? 'extracting' : cv.parsing_status;
       const card = el('div', {
         className: 'record-item',
         style: isSelected ? 'border-color: var(--color-blue); background-color: var(--color-blue-subtle);' : '',
@@ -105,8 +127,8 @@ document.addEventListener('DOMContentLoaded', async () => {
           el('strong', { textContent: cv.original_filename }),
           el('p', { className: 'card-text', textContent: formatDateTime(cv.created_at) }),
           el('div', { style: 'display: flex; gap: 0.4rem; margin-top: 0.4rem; flex-wrap: wrap;' }, [
-            el('span', { className: statusBadgeClass(cv.parsing_status), textContent: cv.parsing_status }),
-            el('span', { className: statusBadgeClass(cv.confirmation_status), textContent: cv.confirmation_status }),
+            el('span', { className: statusBadgeClass(effectiveParsingStatus), textContent: formatCvParsingStatus(effectiveParsingStatus) }),
+            el('span', { className: statusBadgeClass(cv.confirmation_status), textContent: formatCvConfirmationStatus(cv.confirmation_status, effectiveParsingStatus) }),
           ]),
         ]),
         el('div', { className: 'record-item-actions' }, [
@@ -124,6 +146,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             type: 'button',
             className: 'btn btn-danger btn-sm',
             textContent: 'Delete',
+            disabled: isParsingThis,
             onClick: async (e) => {
               const btn = e.currentTarget;
               btn.disabled = true;
@@ -167,32 +190,44 @@ document.addEventListener('DOMContentLoaded', async () => {
       return;
     }
 
-    const isFailed = selectedCv.parsing_status === 'failed';
-    const actionLabel = isFailed
-      ? 'Retry AI Extraction'
-      : parsed
-        ? 'Re-parse with AI'
-        : 'Parse with AI';
+    const isParsingThis = Boolean(parsingCvId === selectedCv.id || selectedCv.parsing_status === 'extracting');
+    const effectiveParsingStatus = isParsingThis ? 'extracting' : selectedCv.parsing_status;
+    const isFailed = !isParsingThis && selectedCv.parsing_status === 'failed';
+    const actionLabel = isParsingThis
+      ? 'Parsing CV...'
+      : isFailed
+        ? 'Retry AI Extraction'
+        : parsed
+          ? 'Re-parse with AI'
+          : 'Parse with AI';
 
     const topBar = el('div', { style: 'display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0.75rem; margin-bottom: 1.25rem;' }, [
       el('div', {}, [
         el('strong', { textContent: selectedCv.original_filename }),
-        el('p', { className: 'card-text', textContent: `Status: ${selectedCv.parsing_status} · ${selectedCv.confirmation_status}` }),
+        el('div', { style: 'display: flex; align-items: center; gap: 0.45rem; flex-wrap: wrap; margin-top: 0.35rem;' }, [
+          el('span', { className: statusBadgeClass(effectiveParsingStatus), textContent: formatCvParsingStatus(effectiveParsingStatus) }),
+          el('span', {
+            className: 'card-text',
+            textContent: formatCvConfirmationStatus(selectedCv.confirmation_status, effectiveParsingStatus),
+          }),
+        ]),
       ]),
       el('button', {
         type: 'button',
         className: 'btn btn-primary btn-sm',
+        disabled: Boolean(parsingCvId),
         textContent: actionLabel,
-        onClick: async (e) => {
-          const btn = e.currentTarget;
-          if (btn.disabled) return;
-          btn.disabled = true;
-          btn.textContent = 'Parsing CV...';
+        onClick: async () => {
+          if (parsingCvId) return;
+          const targetId = selectedCv.id;
+          parsingCvId = targetId;
           clearAlert(alertBox);
+          renderHistory();
+          renderReviewPanel();
           try {
             const res = await authApiRequest(session, '/api/cv/parse', {
               method: 'POST',
-              body: JSON.stringify({ cv_id: selectedCv.id }),
+              body: JSON.stringify({ cv_id: targetId }),
               onSlowRequest: () => {
                 showAlert(
                   alertBox,
@@ -201,21 +236,37 @@ document.addEventListener('DOMContentLoaded', async () => {
                 );
               },
             });
+            parsingCvId = null;
             if (!res.success) {
-              await loadHistory(selectedCv.id);
+              await loadHistory(targetId);
               showAlert(alertBox, res.message || 'AI parsing failed.', 'error');
               return;
             }
             showAlert(alertBox, res.message, 'success');
-            await loadHistory(selectedCv.id);
+            await loadHistory(targetId);
+          } catch (err) {
+            parsingCvId = null;
+            renderHistory();
+            renderReviewPanel();
+            showAlert(alertBox, (err && err.message) || 'AI parsing failed.', 'error');
           } finally {
-            btn.disabled = false;
-            btn.textContent = actionLabel;
+            if (parsingCvId === targetId) {
+              parsingCvId = null;
+            }
           }
         },
       }),
     ]);
     reviewPanel.appendChild(topBar);
+
+    if (isParsingThis) {
+      reviewPanel.appendChild(
+        el('div', { className: 'alert alert-info', role: 'status', style: 'margin-bottom: 1rem;' }, [
+          el('strong', { textContent: 'Parsing CV with AI... ' }),
+          'Extracting work history, education, skills, and projects for your review.',
+        ])
+      );
+    }
 
     if (isFailed) {
       reviewPanel.appendChild(
@@ -227,7 +278,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 
     if (!parsed) {
-      if (!isFailed) {
+      if (!isFailed && !isParsingThis) {
         reviewPanel.appendChild(
           el('div', { className: 'empty-state' }, [
             el('p', {

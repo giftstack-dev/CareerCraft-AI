@@ -1,31 +1,86 @@
 /* ==========================================================================
-   CareerCraft AI — Responsive Rules (320px to 1440px+)
+   CareerCraft AI — Comprehensive Responsive Rules (320px to 2560px+)
    ========================================================================== */
 
-@media (max-width: 1024px) {
-  .hero-grid {
-    grid-template-columns: 1fr;
-    gap: var(--space-10);
+@media (max-width: 1159px) {
+  .workspace-layout {
+    grid-template-columns: 224px minmax(0, 1fr);
   }
+}
 
-  .features-bento {
+@media (max-width: 1120px) {
+  .split-workspace-aside,
+  .split-workspace {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 1080px) {
+  .stats-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  .feature-card-wide {
-    grid-column: span 2;
+  .stepper-list {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 1024px) {
+  .features-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .workflow-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+}
 
-  .footer-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+@media (max-width: 960px) {
+  .workspace-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .workspace-sidebar {
+    position: fixed;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: min(280px, 85vw);
+    z-index: 100;
+    transform: translateX(-100%);
+    transition: transform 200ms ease;
+  }
+
+  .workspace-sidebar.is-open {
+    transform: translateX(0);
+  }
+
+  .workspace-mobile-toggle {
+    display: inline-flex;
+  }
+
+  .workspace-topbar {
+    padding: var(--space-3) var(--space-4);
+  }
+
+  .workspace-content {
+    padding: var(--space-5) var(--space-4) var(--space-10);
+  }
+
+  .dashboard-grid-2,
+  .detail-list,
+  .form-row-2,
+  .form-row-3 {
+    grid-template-columns: 1fr;
   }
 }
 
 @media (max-width: 768px) {
+  .header-inner {
+    min-height: 56px;
+    gap: var(--space-3);
+  }
+
   .primary-nav,
   .header-actions {
     display: none;
@@ -35,28 +90,55 @@
     display: inline-flex;
   }
 
-  .section {
-    padding-block: var(--space-12);
+  .section,
+  .section-compact {
+    padding-block: var(--space-10);
   }
 
   .hero-section {
-    padding-block: var(--space-10) var(--space-12);
+    padding-block: var(--space-10);
   }
 
-  .features-bento,
+  .page-hero {
+    padding-block: var(--space-8);
+  }
+
+  .features-grid,
   .workflow-grid,
   .split-grid,
-  .preview-metrics {
+  .preview-pane-grid {
     grid-template-columns: 1fr;
   }
 
-  .feature-card-wide {
-    grid-column: span 1;
+  .footer-compact-inner {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--space-4);
+  }
+}
+
+@media (max-width: 640px) {
+  .stepper-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  .footer-grid {
-    grid-template-columns: 1fr;
-    gap: var(--space-8);
+  .record-item {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .record-item-actions {
+    width: 100%;
+  }
+
+  .toolbar-filters {
+    flex-direction: column;
+    width: 100%;
+  }
+
+  .toolbar-filters .form-input {
+    width: 100%;
+    flex-basis: auto;
   }
 }
 
@@ -71,11 +153,50 @@
     align-items: stretch;
   }
 
-  .hero-actions .btn {
+  .hero-actions .btn,
+  .btn-group .btn {
     width: 100%;
   }
 
+  .btn {
+    white-space: normal;
+  }
+
   .auth-card {
-    padding: var(--space-6);
+    padding: var(--space-5);
+  }
+
+  .cta-card {
+    padding: var(--space-8) var(--space-4);
+  }
+
+  .preview-body {
+    padding: var(--space-4);
+  }
+}
+
+@media (max-width: 440px) {
+  #header-user-name {
+    display: none;
+  }
+}
+
+@media (max-width: 420px) {
+  .stats-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 359px) {
+  .stepper-list {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Mobile virtual keyboard & short-viewport auth safety */
+@media (max-height: 700px), (max-width: 480px) {
+  .auth-main {
+    align-items: flex-start;
+    padding: var(--space-5) var(--space-4) var(--space-8);
   }
 }

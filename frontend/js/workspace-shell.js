@@ -162,6 +162,10 @@ export function initWorkspaceShell({ user, profile } = {}) {
       toggleBtn.setAttribute('aria-expanded', String(open));
     });
 
+    sidebar.querySelectorAll('a').forEach((link) => {
+      link.addEventListener('click', closeDrawer);
+    });
+
     backdrop.addEventListener('click', closeDrawer);
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape' && sidebar.classList.contains('is-open')) {
@@ -178,7 +182,9 @@ export function initWorkspaceShell({ user, profile } = {}) {
       (profile && profile.full_name) ||
       (user.user_metadata && (user.user_metadata.full_name || user.user_metadata.name)) ||
       '';
-    headerName.textContent = fullName || user.email || 'Account';
+    const label = fullName || user.email || 'Account';
+    headerName.textContent = label;
+    headerName.title = label;
   }
 
   // Wire all logout buttons cleanly

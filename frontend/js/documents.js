@@ -10,6 +10,7 @@ import {
   downloadAuthenticatedBlob,
   el,
   formatDateTime,
+  renderSkeletonList,
   statusBadgeClass,
 } from './workspace-utils.js';
 
@@ -30,15 +31,30 @@ document.addEventListener('DOMContentLoaded', async () => {
   let versions = [];
 
   async function loadDocuments(selectId = null) {
+    if (docs.length === 0) {
+      renderSkeletonList(libraryList, 3);
+    }
     const qs = new URLSearchParams();
     if (searchInput.value.trim()) qs.set('search', searchInput.value.trim());
     if (typeFilter.value) qs.set('document_type', typeFilter.value);
     if (statusFilter.value) qs.set('document_status', statusFilter.value);
 
-    const res = await authApiRequest(session, `/api/documents?${qs.toString()}`, { method: 'GET' });
+    let slowNoticeShown = false;
+    const res = await authApiRequest(session, `/api/documents?${qs.toString()}`, {
+      method: 'GET',
+      onSlowRequest: (msg) => {
+        slowNoticeShown = true;
+        showAlert(alertBox, msg || 'Loading document library...', 'info');
+      },
+    });
+    libraryList.removeAttribute('aria-busy');
     if (!res.success || !res.data) {
+      clearContainer(libraryList);
       showAlert(alertBox, res.message || 'Could not load documents.', 'error');
       return;
+    }
+    if (slowNoticeShown) {
+      clearAlert(alertBox);
     }
     docs = res.data.items || [];
     if (selectId) {
@@ -64,6 +80,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
 
   function renderLibrary() {
+    libraryList.removeAttribute('aria-busy');
     clearContainer(libraryList);
     if (docs.length === 0) {
       libraryList.appendChild(

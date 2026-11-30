@@ -4,7 +4,7 @@
 
 import { enforceProtectedRoute } from './route-guard.js';
 import { clearAlert, showAlert } from './utils.js';
-import { authApiRequest, clearContainer, el, formatShortDate } from './workspace-utils.js';
+import { authApiRequest, clearContainer, el, formatShortDate, renderSkeletonList } from './workspace-utils.js';
 
 document.addEventListener('DOMContentLoaded', async () => {
   const ctx = await enforceProtectedRoute();
@@ -25,10 +25,22 @@ document.addEventListener('DOMContentLoaded', async () => {
   let editingId = null;
 
   async function loadProfile() {
-    const res = await authApiRequest(session, '/api/profile', { method: 'GET' });
+    let slowNoticeShown = false;
+    const res = await authApiRequest(session, '/api/profile', {
+      method: 'GET',
+      onSlowRequest: (msg) => {
+        slowNoticeShown = true;
+        showAlert(alertBox, msg || 'Loading career profile...', 'info');
+      },
+    });
+    panel.removeAttribute('aria-busy');
     if (!res.success || !res.data) {
+      clearContainer(panel);
       showAlert(alertBox, res.message || 'Could not load career profile.', 'error');
       return false;
+    }
+    if (slowNoticeShown) {
+      clearAlert(alertBox);
     }
     bundle = res.data;
     const comp = bundle.completion || { percentage: 0 };
@@ -714,6 +726,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   function renderPanel() {
     updateTabsUI();
+    panel.removeAttribute('aria-busy');
     clearContainer(panel);
     if (!bundle) return;
     if (activeTab === 'personal') renderPersonalTab();
@@ -735,6 +748,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     renderPanel();
   });
 
+  renderSkeletonList(panel, 3);
   if (await loadProfile()) {
     renderPanel();
   }

@@ -5,7 +5,7 @@
 
 import { enforceProtectedRoute } from './route-guard.js';
 import { clearAlert, showAlert } from './utils.js';
-import { authApiRequest, clearContainer, el, formatShortDate } from './workspace-utils.js';
+import { authApiRequest, clearContainer, el, formatShortDate, renderSkeletonList } from './workspace-utils.js';
 
 const STEPS = [
   { num: 1, label: '1. Personal' },
@@ -35,10 +35,22 @@ document.addEventListener('DOMContentLoaded', async () => {
   };
 
   async function refreshProfile() {
-    const res = await authApiRequest(session, '/api/profile', { method: 'GET' });
+    let slowNoticeShown = false;
+    const res = await authApiRequest(session, '/api/profile', {
+      method: 'GET',
+      onSlowRequest: (msg) => {
+        slowNoticeShown = true;
+        showAlert(alertBox, msg || 'Loading onboarding details...', 'info');
+      },
+    });
+    stepContainer.removeAttribute('aria-busy');
     if (!res.success || !res.data) {
+      clearContainer(stepContainer);
       showAlert(alertBox, res.message || 'Could not load career profile.', 'error');
       return false;
+    }
+    if (slowNoticeShown) {
+      clearAlert(alertBox);
     }
     state.bundle = res.data;
     return true;
@@ -784,6 +796,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   function renderCurrentStep() {
     renderStepper();
+    stepContainer.removeAttribute('aria-busy');
     clearContainer(stepContainer);
     const p = (state.bundle && state.bundle.profile) || {};
     if (state.step === 1) renderStep1(p);
@@ -808,6 +821,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
   }
 
+  renderSkeletonList(stepContainer, 3);
   const loaded = await refreshProfile();
   if (loaded) {
     setStepFromQueryOrProfile();

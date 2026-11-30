@@ -4,18 +4,21 @@
  */
 
 import { enforceProtectedRoute } from './route-guard.js';
-import { showAlert } from './utils.js';
+import { clearAlert, showAlert } from './utils.js';
 import {
   authApiRequest,
   clearContainer,
   el,
   formatDateTime,
   formatShortDate,
+  renderMetricSkeleton,
+  renderSkeletonList,
   statusBadgeClass,
 } from './workspace-utils.js';
 
 function renderEmpty(container, message, ctaLabel, ctaHref) {
   clearContainer(container);
+  container.removeAttribute('aria-busy');
   const box = el('div', { className: 'empty-state' }, [
     el('p', { className: 'card-text', textContent: message }),
     ctaLabel && ctaHref
@@ -42,14 +45,53 @@ document.addEventListener('DOMContentLoaded', async () => {
   const welcomeEl = document.getElementById('welcome-heading');
   if (welcomeEl) welcomeEl.textContent = `Welcome back, ${firstName}`;
 
-  const res = await authApiRequest(session, '/api/dashboard', { method: 'GET' });
+  const metricIds = ['metric-opportunities', 'metric-documents', 'metric-applications', 'metric-cvs'];
+  const suggBox = document.getElementById('completion-suggestions');
+  const summaryGrid = document.getElementById('status-summary-grid');
+  const interviewsBox = document.getElementById('upcoming-interviews-list');
+  const recentAppsBox = document.getElementById('recent-applications-list');
+  const activityBox = document.getElementById('recent-activity-list');
+
+  metricIds.forEach((id) => renderMetricSkeleton(document.getElementById(id)));
+  renderSkeletonList(suggBox, 2);
+  renderSkeletonList(summaryGrid, 2);
+  renderSkeletonList(interviewsBox, 2);
+  renderSkeletonList(recentAppsBox, 2);
+  renderSkeletonList(activityBox, 2);
+
+  let slowNoticeShown = false;
+  const res = await authApiRequest(session, '/api/dashboard', {
+    method: 'GET',
+    onSlowRequest: (msg) => {
+      slowNoticeShown = true;
+      showAlert(alertBox, msg || 'Loading workspace metrics (backend may be waking up)...', 'info');
+    },
+  });
+
+  [suggBox, summaryGrid, interviewsBox, recentAppsBox, activityBox].forEach((node) => {
+    if (node) node.removeAttribute('aria-busy');
+  });
+
   if (!res.success || !res.data) {
+    metricIds.forEach((id) => {
+      const node = document.getElementById(id);
+      if (node) node.textContent = '—';
+    });
+    clearContainer(suggBox);
+    clearContainer(summaryGrid);
+    renderEmpty(interviewsBox, 'Unable to load interviews right now.');
+    renderEmpty(recentAppsBox, 'Unable to load applications right now.');
+    renderEmpty(activityBox, 'Unable to load recent activity right now.');
     showAlert(
       alertBox,
       res.message || 'Unable to load dashboard metrics right now. Please refresh shortly.',
       'error'
     );
     return;
+  }
+
+  if (slowNoticeShown) {
+    clearAlert(alertBox);
   }
 
   const data = res.data;
@@ -66,7 +108,6 @@ document.addEventListener('DOMContentLoaded', async () => {
   const summaryText = document.getElementById('completion-summary-text');
   const bar = document.getElementById('completion-progress-bar');
   const fill = document.getElementById('completion-progress-fill');
-  const suggBox = document.getElementById('completion-suggestions');
 
   if (badge) {
     badge.textContent = `${pct}% Complete`;
@@ -113,7 +154,6 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
 
   // Application status summary
-  const summaryGrid = document.getElementById('status-summary-grid');
   if (summaryGrid) {
     clearContainer(summaryGrid);
     const summary = data.application_status_summary || {};
@@ -128,7 +168,6 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
 
   // Upcoming interviews
-  const interviewsBox = document.getElementById('upcoming-interviews-list');
   if (interviewsBox) {
     const interviews = data.upcoming_interviews || [];
     if (interviews.length === 0) {
@@ -155,7 +194,6 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
 
   // Recent applications
-  const recentAppsBox = document.getElementById('recent-applications-list');
   if (recentAppsBox) {
     const apps = data.recent_applications || [];
     if (apps.length === 0) {
@@ -185,7 +223,6 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
 
   // Recent activity
-  const activityBox = document.getElementById('recent-activity-list');
   if (activityBox) {
     const items = data.recent_activity || [];
     if (items.length === 0) {

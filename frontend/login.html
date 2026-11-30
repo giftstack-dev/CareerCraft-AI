@@ -20,7 +20,7 @@
     <header class="site-header">
       <div class="container header-inner">
         <a href="/index.html" class="brand-link" aria-label="CareerCraft AI Home">
-          <svg viewBox="0 0 40 40" width="32" height="32" fill="none" aria-hidden="true">
+          <svg viewBox="0 0 40 40" width="30" height="30" fill="none" aria-hidden="true">
             <rect width="40" height="40" rx="10" fill="#0F172A" />
             <path d="M12 10.5C12 9.67157 12.6716 9 13.5 9H22.25L28 14.75V29.5C28 30.3284 27.3284 31 26.5 31H13.5C12.6716 31 12 30.3284 12 29.5V10.5Z" stroke="#F8FAFC" stroke-width="1.75" stroke-linejoin="round" />
             <path d="M22 9V15H28" stroke="#94A3B8" stroke-width="1.5" stroke-linejoin="round" />
@@ -33,14 +33,13 @@
           <a href="/features.html" class="nav-link">Features</a>
           <a href="/how-it-works.html" class="nav-link">How It Works</a>
           <a href="/about.html" class="nav-link">About</a>
-          <a href="/free-access.html" class="nav-link">Free Access</a>
           <a href="/login.html" class="nav-link" aria-current="page">Login</a>
         </nav>
         <div class="header-actions">
           <a href="/register.html" class="btn btn-primary">Get Started</a>
         </div>
         <button id="mobile-menu-toggle" type="button" class="mobile-menu-btn" aria-label="Toggle navigation menu" aria-expanded="false" aria-controls="mobile-drawer">
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><line x1="3" y1="6" x2="21" y2="6" /><line x1="3" y1="12" x2="21" y2="12" /><line x1="3" y1="18" x2="21" y2="18" /></svg>
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><line x1="3" y1="6" x2="21" y2="6" /><line x1="3" y1="12" x2="21" y2="12" /><line x1="3" y1="18" x2="21" y2="18" /></svg>
         </button>
       </div>
       <div id="mobile-drawer" class="mobile-drawer" aria-label="Mobile navigation">
@@ -48,7 +47,6 @@
           <a href="/features.html" class="mobile-nav-link">Features</a>
           <a href="/how-it-works.html" class="mobile-nav-link">How It Works</a>
           <a href="/about.html" class="mobile-nav-link">About</a>
-          <a href="/free-access.html" class="mobile-nav-link">Free Access</a>
           <a href="/login.html" class="mobile-nav-link">Login</a>
         </nav>
         <div class="mobile-drawer-cta"><a href="/register.html" class="btn btn-primary btn-full">Get Started</a></div>
@@ -58,9 +56,9 @@
     <main id="main-content" class="auth-main">
       <section class="auth-card" aria-labelledby="login-heading">
         <h1 id="login-heading" class="auth-title">Sign in to CareerCraft AI</h1>
-        <p class="auth-subtitle">Access your verified career profile and application preparation workspace.</p>
+        <p class="auth-subtitle">Access your verified career profile and application workspace.</p>
 
-        <div id="auth-alert" class="alert" role="alert" hidden style="margin-bottom: var(--space-5);"></div>
+        <div id="auth-alert" class="alert" role="alert" hidden style="margin-bottom: var(--space-4);"></div>
 
         <button id="google-oauth-btn" type="button" class="btn btn-google btn-full btn-lg">
           <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -84,7 +82,7 @@
           <div class="form-group">
             <label class="form-label" for="password">Password</label>
             <div class="input-wrapper">
-              <input id="password" name="password" type="password" class="form-input" autocomplete="current-password" required aria-describedby="password-error" style="padding-right: 4.25rem;" />
+              <input id="password" name="password" type="password" class="form-input form-input-password" autocomplete="current-password" required aria-describedby="password-error" />
               <button type="button" class="password-toggle-btn" data-password-toggle="password" aria-label="Show password">Show</button>
             </div>
             <span id="password-error" class="form-error" hidden></span>

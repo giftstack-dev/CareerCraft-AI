@@ -1,5 +1,5 @@
 /**
- * CareerCraft AI — Shared UI, Navigation, and Validation Utilities
+ * CareerCraft AI — Shared UI, Navigation, Preview Tabs, and Validation Utilities
  */
 
 export function initMobileNavigation() {
@@ -7,19 +7,75 @@ export function initMobileNavigation() {
   const drawer = document.getElementById('mobile-drawer');
   if (!toggleBtn || !drawer) return;
 
-  toggleBtn.addEventListener('click', () => {
+  const closeDrawer = ({ returnFocus = false } = {}) => {
+    if (!drawer.classList.contains('is-open')) return;
+    toggleBtn.setAttribute('aria-expanded', 'false');
+    drawer.classList.remove('is-open');
+    if (returnFocus) toggleBtn.focus();
+  };
+
+  toggleBtn.addEventListener('click', (event) => {
+    event.stopPropagation();
     const isExpanded = toggleBtn.getAttribute('aria-expanded') === 'true';
     toggleBtn.setAttribute('aria-expanded', String(!isExpanded));
     drawer.classList.toggle('is-open', !isExpanded);
   });
 
+  // Close drawer when navigating via any link or CTA inside it
+  drawer.querySelectorAll('a').forEach((link) => {
+    link.addEventListener('click', () => closeDrawer());
+  });
+
+  // Close drawer on outside click
+  document.addEventListener('click', (event) => {
+    if (
+      drawer.classList.contains('is-open') &&
+      !drawer.contains(event.target) &&
+      !toggleBtn.contains(event.target)
+    ) {
+      closeDrawer();
+    }
+  });
+
   // Close drawer on Escape key
   document.addEventListener('keydown', (event) => {
     if (event.key === 'Escape' && drawer.classList.contains('is-open')) {
-      toggleBtn.setAttribute('aria-expanded', 'false');
-      drawer.classList.remove('is-open');
-      toggleBtn.focus();
+      closeDrawer({ returnFocus: true });
     }
+  });
+}
+
+export function initPreviewTabs() {
+  const tablist = document.querySelector('[data-preview-tabs]');
+  if (!tablist) return;
+
+  const tabs = Array.from(tablist.querySelectorAll('[role="tab"]'));
+  if (!tabs.length) return;
+
+  const activateTab = (nextTab) => {
+    tabs.forEach((tab) => {
+      const selected = tab === nextTab;
+      tab.setAttribute('aria-selected', String(selected));
+      tab.classList.toggle('is-active', selected);
+      tab.tabIndex = selected ? 0 : -1;
+      const panelId = tab.getAttribute('aria-controls');
+      const panel = panelId ? document.getElementById(panelId) : null;
+      if (panel) {
+        panel.hidden = !selected;
+      }
+    });
+  };
+
+  tabs.forEach((tab, index) => {
+    tab.addEventListener('click', () => activateTab(tab));
+    tab.addEventListener('keydown', (event) => {
+      if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') return;
+      event.preventDefault();
+      const offset = event.key === 'ArrowRight' ? 1 : -1;
+      const nextIndex = (index + offset + tabs.length) % tabs.length;
+      activateTab(tabs[nextIndex]);
+      tabs[nextIndex].focus();
+    });
   });
 }
 
@@ -68,5 +124,6 @@ export function setFieldError(inputEl, errorEl, message) {
 
 document.addEventListener('DOMContentLoaded', () => {
   initMobileNavigation();
+  initPreviewTabs();
   initPasswordToggles();
 });

@@ -1,5 +1,5 @@
 /**
- * CareerCraft AI — Shared Authenticated API Helpers, Binary Downloads & XSS-Safe DOM Builders
+ * CareerCraft AI — Shared Authenticated API Helpers, Binary Downloads, Skeleton Loaders & XSS-Safe DOM Builders
  */
 
 import { apiRequest } from './api.js';
@@ -117,6 +117,26 @@ export function clearContainer(node) {
   }
 }
 
+export function renderSkeletonList(container, count = 3) {
+  if (!container) return;
+  clearContainer(container);
+  container.setAttribute('aria-busy', 'true');
+  for (let i = 0; i < count; i += 1) {
+    container.appendChild(
+      el('div', { className: 'skeleton-card', 'aria-hidden': 'true' }, [
+        el('div', { className: 'skeleton skeleton-line-mid' }),
+        el('div', { className: 'skeleton skeleton-line-short' }),
+      ])
+    );
+  }
+}
+
+export function renderMetricSkeleton(node) {
+  if (!node) return;
+  clearContainer(node);
+  node.appendChild(el('div', { className: 'skeleton skeleton-metric', 'aria-hidden': 'true' }));
+}
+
 export function formatShortDate(raw) {
   if (!raw) return '—';
   const str = String(raw);
@@ -136,6 +156,28 @@ export function formatDateTime(raw) {
     hour: '2-digit',
     minute: '2-digit',
   });
+}
+
+export function formatCvParsingStatus(status) {
+  const s = String(status || 'uploaded').toLowerCase();
+  if (s === 'uploaded') return 'Uploaded';
+  if (s === 'extracting') return 'Parsing';
+  if (s === 'parsed') return 'Parsed';
+  if (s === 'failed') return 'Failed';
+  if (s === 'unreadable') return 'Unreadable';
+  return status || 'Uploaded';
+}
+
+export function formatCvConfirmationStatus(confirmationStatus, parsingStatus = '') {
+  const c = String(confirmationStatus || 'pending_review').toLowerCase();
+  const p = String(parsingStatus || '').toLowerCase();
+  if (c === 'confirmed') return 'Confirmed';
+  if (c === 'partially_confirmed') return 'Partially confirmed';
+  if (c === 'discarded') return 'Unreadable';
+  if (c === 'pending_review') {
+    return p === 'parsed' ? 'Ready for review' : 'Pending';
+  }
+  return confirmationStatus || 'Pending';
 }
 
 export function statusBadgeClass(status) {

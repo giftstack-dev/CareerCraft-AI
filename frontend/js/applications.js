@@ -10,6 +10,7 @@ import {
   el,
   formatDateTime,
   formatShortDate,
+  renderSkeletonList,
   statusBadgeClass,
 } from './workspace-utils.js';
 
@@ -103,15 +104,32 @@ document.addEventListener('DOMContentLoaded', async () => {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
+  let initialLoad = true;
   async function loadApplications() {
+    if (initialLoad) {
+      renderSkeletonList(listEl, 3);
+      initialLoad = false;
+    }
     const qs = new URLSearchParams();
     if (searchInput.value.trim()) qs.set('search', searchInput.value.trim());
     if (statusFilter.value) qs.set('status', statusFilter.value);
 
-    const res = await authApiRequest(session, `/api/applications?${qs.toString()}`, { method: 'GET' });
+    let slowNoticeShown = false;
+    const res = await authApiRequest(session, `/api/applications?${qs.toString()}`, {
+      method: 'GET',
+      onSlowRequest: (msg) => {
+        slowNoticeShown = true;
+        showAlert(alertBox, msg || 'Loading application records...', 'info');
+      },
+    });
+    listEl.removeAttribute('aria-busy');
     if (!res.success || !res.data) {
+      clearContainer(listEl);
       showAlert(alertBox, res.message || 'Could not load applications.', 'error');
       return;
+    }
+    if (slowNoticeShown) {
+      clearAlert(alertBox);
     }
 
     const items = res.data.items || [];

@@ -4,7 +4,7 @@
 
 import { enforceProtectedRoute } from './route-guard.js';
 import { clearAlert, showAlert } from './utils.js';
-import { authApiRequest, clearContainer, el, formatDateTime } from './workspace-utils.js';
+import { authApiRequest, clearContainer, el, formatDateTime, renderSkeletonList } from './workspace-utils.js';
 
 const CATEGORY_LABELS = {
   general: 'General Questions',
@@ -52,10 +52,25 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
 
   async function loadSessions(selectId = null) {
-    const res = await authApiRequest(session, '/api/interviews', { method: 'GET' });
+    if (sessions.length === 0) {
+      renderSkeletonList(sessionsList, 3);
+    }
+    let slowNoticeShown = false;
+    const res = await authApiRequest(session, '/api/interviews', {
+      method: 'GET',
+      onSlowRequest: (msg) => {
+        slowNoticeShown = true;
+        showAlert(alertBox, msg || 'Loading interview preparation sessions...', 'info');
+      },
+    });
+    sessionsList.removeAttribute('aria-busy');
     if (!res.success || !res.data) {
+      clearContainer(sessionsList);
       showAlert(alertBox, res.message || 'Could not load interview sessions.', 'error');
       return;
+    }
+    if (slowNoticeShown) {
+      clearAlert(alertBox);
     }
     sessions = res.data.items || [];
     if (selectId) {
@@ -70,6 +85,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
 
   function renderSessionsList() {
+    sessionsList.removeAttribute('aria-busy');
     clearContainer(sessionsList);
     if (sessions.length === 0) {
       sessionsList.appendChild(

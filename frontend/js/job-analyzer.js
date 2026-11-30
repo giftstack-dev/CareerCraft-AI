@@ -4,7 +4,7 @@
 
 import { enforceProtectedRoute } from './route-guard.js';
 import { clearAlert, showAlert } from './utils.js';
-import { authApiRequest, clearContainer, el, formatShortDate } from './workspace-utils.js';
+import { authApiRequest, clearContainer, el, formatShortDate, renderSkeletonList } from './workspace-utils.js';
 
 document.addEventListener('DOMContentLoaded', async () => {
   const ctx = await enforceProtectedRoute();
@@ -27,10 +27,25 @@ document.addEventListener('DOMContentLoaded', async () => {
   let selectedJob = null;
 
   async function loadJobs(selectId = null) {
-    const res = await authApiRequest(session, '/api/jobs', { method: 'GET' });
+    if (jobs.length === 0) {
+      renderSkeletonList(savedList, 3);
+    }
+    let slowNoticeShown = false;
+    const res = await authApiRequest(session, '/api/jobs', {
+      method: 'GET',
+      onSlowRequest: (msg) => {
+        slowNoticeShown = true;
+        showAlert(alertBox, msg || 'Loading saved job opportunities...', 'info');
+      },
+    });
+    savedList.removeAttribute('aria-busy');
     if (!res.success || !res.data) {
+      clearContainer(savedList);
       showAlert(alertBox, res.message || 'Could not load saved opportunities.', 'error');
       return;
+    }
+    if (slowNoticeShown) {
+      clearAlert(alertBox);
     }
     jobs = res.data.items || [];
     if (selectId) {
@@ -45,6 +60,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
 
   function renderJobsList() {
+    savedList.removeAttribute('aria-busy');
     clearContainer(savedList);
     if (jobs.length === 0) {
       savedList.appendChild(

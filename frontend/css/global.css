@@ -1,5 +1,5 @@
 /* ==========================================================================
-   CareerCraft AI — Global Base Styles & Accessibility
+   CareerCraft AI — Global Base Styles, Accessibility & Loading Skeletons
    ========================================================================== */
 
 *,
@@ -16,6 +16,8 @@ html {
   font-size: 16px;
   scroll-behavior: smooth;
   -webkit-text-size-adjust: 100%;
+  overflow-x: clip;
+  max-width: 100%;
 }
 
 body {
@@ -26,6 +28,18 @@ body {
   color: var(--color-text);
   background-color: var(--color-bg);
   -webkit-font-smoothing: antialiased;
+  overflow-x: clip;
+  max-width: 100%;
+}
+
+[id],
+h1,
+h2,
+h3,
+input,
+select,
+textarea {
+  scroll-margin-top: 84px;
 }
 
 h1, h2, h3, h4, h5, h6 {
@@ -116,7 +130,11 @@ button, input, textarea, select {
 }
 
 .section {
-  padding-block: var(--space-16);
+  padding-block: var(--space-12);
+}
+
+.section-compact {
+  padding-block: var(--space-10);
 }
 
 .section-bordered {
@@ -125,6 +143,65 @@ button, input, textarea, select {
 
 .surface-white {
   background-color: var(--color-surface);
+}
+
+/* Accessible Loading Skeletons */
+.skeleton {
+  position: relative;
+  overflow: hidden;
+  background-color: #E2E8F0;
+  border-radius: var(--radius-sm);
+}
+
+.skeleton::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0) 0%,
+    rgba(255, 255, 255, 0.55) 50%,
+    rgba(255, 255, 255, 0) 100%
+  );
+  animation: cc-skeleton-shimmer 1.35s ease-in-out infinite;
+}
+
+@keyframes cc-skeleton-shimmer {
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+.skeleton-line {
+  height: 0.875rem;
+  width: 100%;
+}
+
+.skeleton-line-short {
+  height: 0.75rem;
+  width: 42%;
+}
+
+.skeleton-line-mid {
+  height: 0.875rem;
+  width: 72%;
+}
+
+.skeleton-metric {
+  height: 1.75rem;
+  width: 3.75rem;
+  margin-bottom: var(--space-2);
+}
+
+.skeleton-card {
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  padding: var(--space-4);
+  background-color: var(--color-surface);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -137,5 +214,9 @@ button, input, textarea, select {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+  }
+  .skeleton::after {
+    animation: none;
+    display: none;
   }
 }

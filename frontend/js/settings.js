@@ -4,7 +4,7 @@
 
 import { enforceProtectedRoute, signOutAndRedirect } from './route-guard.js';
 import { clearAlert, showAlert } from './utils.js';
-import { authApiRequest, clearContainer, el, formatDateTime, statusBadgeClass } from './workspace-utils.js';
+import { authApiRequest, clearContainer, el, formatDateTime, renderSkeletonList, statusBadgeClass } from './workspace-utils.js';
 
 document.addEventListener('DOMContentLoaded', async () => {
   const ctx = await enforceProtectedRoute();
@@ -18,10 +18,23 @@ document.addEventListener('DOMContentLoaded', async () => {
   document.getElementById('settings-onboarding').textContent = (profile && profile.onboarding_status) || 'not_started';
 
   async function loadUsage() {
-    const res = await authApiRequest(session, '/api/usage', { method: 'GET' });
+    const list = document.getElementById('usage-recent-list');
+    let slowNoticeShown = false;
+    const res = await authApiRequest(session, '/api/usage', {
+      method: 'GET',
+      onSlowRequest: (msg) => {
+        slowNoticeShown = true;
+        showAlert(alertBox, msg || 'Loading workspace settings...', 'info');
+      },
+    });
+    if (list) list.removeAttribute('aria-busy');
     if (!res.success || !res.data) {
+      if (list) clearContainer(list);
       document.getElementById('usage-reset-note').textContent = res.message || 'Unable to load daily AI usage.';
       return;
+    }
+    if (slowNoticeShown) {
+      clearAlert(alertBox);
     }
 
     const { daily_limit, used_today, reset_schedule, recent_records } = res.data;
@@ -30,7 +43,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     const pct = daily_limit > 0 ? Math.min(Math.round((used_today / daily_limit) * 100), 100) : 0;
     document.getElementById('usage-progress-fill').style.width = `${pct}%`;
 
-    const list = document.getElementById('usage-recent-list');
     clearContainer(list);
     if (!recent_records || recent_records.length === 0) {
       list.appendChild(el('p', { className: 'card-text', textContent: 'No AI preparation operations recorded yet.' }));
@@ -52,6 +64,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   async function loadNotifications() {
     const res = await authApiRequest(session, '/api/notifications', { method: 'GET' });
     const list = document.getElementById('notifications-list');
+    if (list) list.removeAttribute('aria-busy');
     clearContainer(list);
     if (!res.success || !res.data) {
       list.appendChild(el('p', { className: 'card-text', textContent: res.message || 'Unable to load notifications.' }));
@@ -165,5 +178,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
   });
 
+  renderSkeletonList(document.getElementById('usage-recent-list'), 2);
+  renderSkeletonList(document.getElementById('notifications-list'), 2);
   await Promise.all([loadUsage(), loadNotifications()]);
 });

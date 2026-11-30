@@ -35,13 +35,23 @@ document.addEventListener('DOMContentLoaded', async () => {
   guidedBtn.addEventListener('click', () => setMode('guided'));
 
   async function loadOpportunities() {
-    const res = await authApiRequest(session, '/api/jobs', { method: 'GET' });
+    let slowNoticeShown = false;
+    const res = await authApiRequest(session, '/api/jobs', {
+      method: 'GET',
+      onSlowRequest: (msg) => {
+        slowNoticeShown = true;
+        showAlert(alertBox, msg || 'Loading saved job opportunities...', 'info');
+      },
+    });
     clearContainer(jobSelect);
     jobSelect.appendChild(el('option', { value: '', textContent: 'General (no specific job description selected)' }));
     const preselected = new URLSearchParams(window.location.search).get('job') || '';
     if (!res.success) {
       showAlert(alertBox, res.message || 'Could not load saved job opportunities.', 'error');
       return;
+    }
+    if (slowNoticeShown) {
+      clearAlert(alertBox);
     }
     if (res.data && Array.isArray(res.data.items)) {
       res.data.items.forEach((job) => {
