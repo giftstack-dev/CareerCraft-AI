@@ -1,5 +1,5 @@
 /**
- * CareerCraft AI — CV Upload, Parsing & Non-Overwriting Profile Merge Controller
+ * CareerCraft AI — CV Upload, Hyperlink Extraction Review, Reprocessing & Profile Merge Controller
  */
 
 import { enforceProtectedRoute } from './route-guard.js';
@@ -7,10 +7,14 @@ import { clearAlert, showAlert } from './utils.js';
 import {
   authApiRequest,
   clearContainer,
+  createLinkEditorGroup,
+  createSafeExternalLink,
   el,
   formatCvConfirmationStatus,
   formatCvParsingStatus,
   formatDateTime,
+  isSafeHttpUrl,
+  normalizeRecordLinks,
   renderSkeletonList,
   statusBadgeClass,
 } from './workspace-utils.js';
@@ -80,7 +84,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         method: 'POST',
         body: formData,
         onSlowRequest: () => {
-          uploadStatus.textContent = `Uploading "${file.name}" (waking backend / extracting text)...`;
+          uploadStatus.textContent = `Uploading "${file.name}" (waking backend / extracting text & links)...`;
         },
       });
 
@@ -91,15 +95,59 @@ document.addEventListener('DOMContentLoaded', async () => {
       }
 
       const item = res.data && res.data.item;
+      const linkCount = (res.data && Array.isArray(res.data.extracted_links) && res.data.extracted_links.length) || 0;
       if (res.data && res.data.readable === false) {
         showAlert(alertBox, res.data.reason || 'Uploaded file could not be read for text.', 'error');
       } else {
-        showAlert(alertBox, 'CV uploaded securely. Click "Parse with AI" to extract career details for review.', 'success');
+        const linkMsg = linkCount ? ` (${linkCount} link${linkCount === 1 ? '' : 's'} detected)` : '';
+        showAlert(alertBox, `CV uploaded securely${linkMsg}. Click "Parse with AI" to review extracted details and links.`, 'success');
       }
       await loadHistory(item ? item.id : null);
     } finally {
       uploading = false;
       uploadStatus.textContent = '';
+    }
+  }
+
+  async function runParseOrReprocess(targetId, useReprocess = false) {
+    if (parsingCvId) return;
+    parsingCvId = targetId;
+    clearAlert(alertBox);
+    renderHistory();
+    renderReviewPanel();
+    try {
+      const endpoint = useReprocess ? `/api/cv/${targetId}/reprocess` : '/api/cv/parse';
+      const options = {
+        method: 'POST',
+        onSlowRequest: () => {
+          showAlert(
+            alertBox,
+            'Extracting CV sections and hyperlinks... (this may take up to a minute if the backend is waking up).',
+            'info'
+          );
+        },
+      };
+      if (!useReprocess) {
+        options.body = JSON.stringify({ cv_id: targetId });
+      }
+      const res = await authApiRequest(session, endpoint, options);
+      parsingCvId = null;
+      if (!res.success) {
+        await loadHistory(targetId);
+        showAlert(alertBox, res.message || 'CV extraction failed.', 'error');
+        return;
+      }
+      showAlert(alertBox, res.message, 'success');
+      await loadHistory(targetId);
+    } catch (err) {
+      parsingCvId = null;
+      renderHistory();
+      renderReviewPanel();
+      showAlert(alertBox, (err && err.message) || 'CV extraction failed.', 'error');
+    } finally {
+      if (parsingCvId === targetId) {
+        parsingCvId = null;
+      }
     }
   }
 
@@ -171,7 +219,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (!selectedCv) {
       reviewPanel.appendChild(
         el('div', { className: 'empty-state' }, [
-          el('p', { className: 'card-text', textContent: 'Upload or select a CV to parse and review its extracted details.' }),
+          el('p', { className: 'card-text', textContent: 'Upload or select a CV to parse and review its extracted details and links.' }),
         ])
       );
       return;
@@ -179,6 +227,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     const extracted = selectedCv.extracted_data || {};
     const parsed = extracted.parsed || null;
+    const rawExtractedLinks = Array.isArray(extracted.extracted_links) ? extracted.extracted_links : [];
 
     if (extracted.readable === false) {
       reviewPanel.appendChild(
@@ -198,7 +247,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       : isFailed
         ? 'Retry AI Extraction'
         : parsed
-          ? 'Re-parse with AI'
+          ? 'Re-extract Links & Reprocess'
           : 'Parse with AI';
 
     const topBar = el('div', { style: 'display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0.75rem; margin-bottom: 1.25rem;' }, [
@@ -210,6 +259,9 @@ document.addEventListener('DOMContentLoaded', async () => {
             className: 'card-text',
             textContent: formatCvConfirmationStatus(selectedCv.confirmation_status, effectiveParsingStatus),
           }),
+          rawExtractedLinks.length
+            ? el('span', { className: 'status-badge status-badge-info', textContent: `${rawExtractedLinks.length} Link${rawExtractedLinks.length === 1 ? '' : 's'} Detected` })
+            : null,
         ]),
       ]),
       el('button', {
@@ -217,44 +269,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         className: 'btn btn-primary btn-sm',
         disabled: Boolean(parsingCvId),
         textContent: actionLabel,
-        onClick: async () => {
-          if (parsingCvId) return;
-          const targetId = selectedCv.id;
-          parsingCvId = targetId;
-          clearAlert(alertBox);
-          renderHistory();
-          renderReviewPanel();
-          try {
-            const res = await authApiRequest(session, '/api/cv/parse', {
-              method: 'POST',
-              body: JSON.stringify({ cv_id: targetId }),
-              onSlowRequest: () => {
-                showAlert(
-                  alertBox,
-                  'Parsing CV with AI... (this may take up to a minute if the backend is waking up).',
-                  'info'
-                );
-              },
-            });
-            parsingCvId = null;
-            if (!res.success) {
-              await loadHistory(targetId);
-              showAlert(alertBox, res.message || 'AI parsing failed.', 'error');
-              return;
-            }
-            showAlert(alertBox, res.message, 'success');
-            await loadHistory(targetId);
-          } catch (err) {
-            parsingCvId = null;
-            renderHistory();
-            renderReviewPanel();
-            showAlert(alertBox, (err && err.message) || 'AI parsing failed.', 'error');
-          } finally {
-            if (parsingCvId === targetId) {
-              parsingCvId = null;
-            }
-          }
-        },
+        onClick: () => runParseOrReprocess(selectedCv.id, Boolean(parsed)),
       }),
     ]);
     reviewPanel.appendChild(topBar);
@@ -263,7 +278,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       reviewPanel.appendChild(
         el('div', { className: 'alert alert-info', role: 'status', style: 'margin-bottom: 1rem;' }, [
           el('strong', { textContent: 'Parsing CV with AI... ' }),
-          'Extracting work history, education, skills, and projects for your review.',
+          'Extracting work history, education, skills, projects, certifications, and embedded hyperlinks for review.',
         ])
       );
     }
@@ -283,7 +298,7 @@ document.addEventListener('DOMContentLoaded', async () => {
           el('div', { className: 'empty-state' }, [
             el('p', {
               className: 'card-text',
-              textContent: 'Click "Parse with AI" above to extract structured sections (experience, education, skills, projects, certifications) for your confirmation.',
+              textContent: 'Click "Parse with AI" above to extract structured sections and embedded hyperlinks for your confirmation.',
             }),
           ])
         );
@@ -291,16 +306,63 @@ document.addEventListener('DOMContentLoaded', async () => {
       return;
     }
 
-    // Build interactive selectable merge form
+    const pInfo = structuredClone(parsed.personal_details || {});
     const overwriteChk = el('input', { type: 'checkbox' });
     const includePersonalChk = el('input', { type: 'checkbox', checked: true });
     const includeSummaryChk = el('input', { type: 'checkbox', checked: true });
 
-    const expChecks = (parsed.experience || []).map((item) => ({ item, chk: el('input', { type: 'checkbox', checked: true }) }));
-    const eduChecks = (parsed.education || []).map((item) => ({ item, chk: el('input', { type: 'checkbox', checked: true }) }));
-    const skillChecks = (parsed.skills || []).map((item) => ({ item, chk: el('input', { type: 'checkbox', checked: true }) }));
-    const projChecks = (parsed.projects || []).map((item) => ({ item, chk: el('input', { type: 'checkbox', checked: true }) }));
-    const certChecks = (parsed.certifications || []).map((item) => ({ item, chk: el('input', { type: 'checkbox', checked: true }) }));
+    const portfolioIn = el('input', {
+      type: 'url',
+      className: 'form-input',
+      placeholder: 'https://portfolio.example',
+      value: pInfo.portfolio_url || '',
+    });
+    const personalLinkEditor = createLinkEditorGroup({
+      links: normalizeRecordLinks(pInfo.professional_links || [], '', 'Link'),
+      titleLabel: 'Detected Personal & Profile Links (LinkedIn, GitHub, Portfolio)',
+      addButtonLabel: '+ Add Profile Link',
+    });
+
+    const expChecks = (parsed.experience || []).map((item) => ({
+      item: structuredClone(item),
+      chk: el('input', { type: 'checkbox', checked: true }),
+      linkEditor: createLinkEditorGroup({
+        links: normalizeRecordLinks(item.links || [], '', 'Link'),
+        titleLabel: 'Experience Links',
+        addButtonLabel: '+ Add Link',
+      }),
+    }));
+    const eduChecks = (parsed.education || []).map((item) => ({
+      item: structuredClone(item),
+      chk: el('input', { type: 'checkbox', checked: true }),
+      linkEditor: createLinkEditorGroup({
+        links: normalizeRecordLinks(item.links || [], '', 'Link'),
+        titleLabel: 'Education Links',
+        addButtonLabel: '+ Add Link',
+      }),
+    }));
+    const skillChecks = (parsed.skills || []).map((item) => ({
+      item: structuredClone(item),
+      chk: el('input', { type: 'checkbox', checked: true }),
+    }));
+    const projChecks = (parsed.projects || []).map((item) => ({
+      item: structuredClone(item),
+      chk: el('input', { type: 'checkbox', checked: true }),
+      linkEditor: createLinkEditorGroup({
+        links: normalizeRecordLinks(item.links || [], item.project_url || '', 'Project Link'),
+        titleLabel: 'Project Links (Repository, Live Demo, Docs)',
+        addButtonLabel: '+ Add Project Link',
+      }),
+    }));
+    const certChecks = (parsed.certifications || []).map((item) => ({
+      item: structuredClone(item),
+      chk: el('input', { type: 'checkbox', checked: true }),
+      linkEditor: createLinkEditorGroup({
+        links: normalizeRecordLinks(item.links || [], item.credential_url || '', 'Verify Credential'),
+        titleLabel: 'Credential Verification Links',
+        addButtonLabel: '+ Add Credential Link',
+      }),
+    }));
 
     const mergeBtn = el('button', { type: 'submit', className: 'btn btn-primary', textContent: 'Confirm & Merge into Career Profile' });
     const form = el('form', {
@@ -309,21 +371,70 @@ document.addEventListener('DOMContentLoaded', async () => {
         e.preventDefault();
         if (mergeBtn.disabled) return;
         clearAlert(alertBox);
+
+        const pUrl = portfolioIn.value.trim();
+        if (pUrl && !isSafeHttpUrl(pUrl)) {
+          portfolioIn.focus();
+          return showAlert(alertBox, 'Portfolio URL must use http:// or https://.', 'error');
+        }
+
+        const editorsToValidate = [
+          personalLinkEditor,
+          ...expChecks.filter((x) => x.chk.checked).map((x) => x.linkEditor),
+          ...eduChecks.filter((x) => x.chk.checked).map((x) => x.linkEditor),
+          ...projChecks.filter((x) => x.chk.checked).map((x) => x.linkEditor),
+          ...certChecks.filter((x) => x.chk.checked).map((x) => x.linkEditor),
+        ];
+        for (let i = 0; i < editorsToValidate.length; i += 1) {
+          const errMsg = editorsToValidate[i].validate();
+          if (errMsg) return showAlert(alertBox, errMsg, 'error');
+        }
+
         mergeBtn.disabled = true;
         mergeBtn.textContent = 'Merging...';
         try {
+          const personalPayload = includePersonalChk.checked
+            ? {
+                ...pInfo,
+                portfolio_url: pUrl,
+                professional_links: personalLinkEditor.getLinks(),
+              }
+            : {};
+
           const payload = {
             cv_id: selectedCv.id,
             overwrite_existing_fields: overwriteChk.checked,
-            personal_details: includePersonalChk.checked ? parsed.personal_details || {} : {},
+            personal_details: personalPayload,
             professional_summary: includeSummaryChk.checked ? parsed.professional_summary || '' : '',
             career_objective: includeSummaryChk.checked ? parsed.career_objective || '' : '',
             languages: includePersonalChk.checked ? parsed.languages || [] : [],
-            experience: expChecks.filter((x) => x.chk.checked).map((x) => x.item),
-            education: eduChecks.filter((x) => x.chk.checked).map((x) => x.item),
+            experience: expChecks
+              .filter((x) => x.chk.checked)
+              .map((x) => ({ ...x.item, links: x.linkEditor.getLinks() })),
+            education: eduChecks
+              .filter((x) => x.chk.checked)
+              .map((x) => ({ ...x.item, links: x.linkEditor.getLinks() })),
             skills: skillChecks.filter((x) => x.chk.checked).map((x) => x.item),
-            projects: projChecks.filter((x) => x.chk.checked).map((x) => x.item),
-            certifications: certChecks.filter((x) => x.chk.checked).map((x) => x.item),
+            projects: projChecks
+              .filter((x) => x.chk.checked)
+              .map((x) => {
+                const links = x.linkEditor.getLinks();
+                return {
+                  ...x.item,
+                  project_url: links[0] ? links[0].url : '',
+                  links,
+                };
+              }),
+            certifications: certChecks
+              .filter((x) => x.chk.checked)
+              .map((x) => {
+                const links = x.linkEditor.getLinks();
+                return {
+                  ...x.item,
+                  credential_url: links[0] ? links[0].url : '',
+                  links,
+                };
+              }),
             mark_fully_confirmed: true,
           };
 
@@ -349,19 +460,23 @@ document.addEventListener('DOMContentLoaded', async () => {
       },
     });
 
-    const pInfo = parsed.personal_details || {};
     form.appendChild(
-      el('div', { className: 'record-item' }, [
+      el('div', { className: 'record-item', style: 'flex-direction: column; align-items: stretch;' }, [
         el('label', { style: 'display: flex; gap: 0.65rem; align-items: flex-start; width: 100%;' }, [
           includePersonalChk,
           el('div', {}, [
-            el('strong', { textContent: 'Personal Details & Languages' }),
+            el('strong', { textContent: 'Personal Details, Languages & Header Links' }),
             el('p', {
               className: 'card-text',
               textContent: [pInfo.full_name, pInfo.professional_title, pInfo.city, pInfo.country, pInfo.phone].filter(Boolean).join(' · ') || 'No personal fields extracted',
             }),
           ]),
         ]),
+        el('div', { className: 'form-group', style: 'margin-top: 0.5rem;' }, [
+          el('label', { className: 'form-label', textContent: 'Primary Portfolio / Website URL' }),
+          portfolioIn,
+        ]),
+        personalLinkEditor.element,
       ])
     );
 
@@ -379,18 +494,23 @@ document.addEventListener('DOMContentLoaded', async () => {
       );
     }
 
-    const addGroup = (title, entries, formatter) => {
+    const addGroup = (title, entries, formatter, includeLinkEditor = true) => {
       if (!entries.length) return;
       const box = el('div', { style: 'margin-top: 0.75rem;' }, [
         el('h4', { className: 'form-label', style: 'margin-bottom: 0.5rem;', textContent: `${title} (${entries.length})` }),
       ]);
       const list = el('div', { className: 'record-list' });
-      entries.forEach(({ item, chk }) => {
+      entries.forEach((entryObj) => {
+        const { item, chk, linkEditor } = entryObj;
+        const inner = el('div', { style: 'flex: 1 1 auto; min-width: 0;' }, [
+          ...formatter(item),
+          includeLinkEditor && linkEditor ? el('div', { style: 'margin-top: 0.6rem;' }, [linkEditor.element]) : null,
+        ]);
         list.appendChild(
-          el('div', { className: 'record-item' }, [
-            el('label', { style: 'display: flex; gap: 0.65rem; align-items: flex-start; width: 100%;' }, [
+          el('div', { className: 'record-item', style: 'align-items: flex-start;' }, [
+            el('div', { style: 'display: flex; gap: 0.65rem; align-items: flex-start; width: 100%; min-width: 0;' }, [
               chk,
-              el('div', {}, formatter(item)),
+              inner,
             ]),
           ])
         );
@@ -409,7 +529,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     ]);
     addGroup('Skills', skillChecks, (sk) => [
       el('strong', { textContent: `${sk.skill_name} (${sk.skill_category || 'technical'})` }),
-    ]);
+    ], false);
     addGroup('Projects', projChecks, (pr) => [
       el('strong', { textContent: pr.project_title || 'Project' }),
       el('p', { className: 'card-text', textContent: pr.description || '' }),
@@ -417,6 +537,72 @@ document.addEventListener('DOMContentLoaded', async () => {
     addGroup('Certifications', certChecks, (ct) => [
       el('strong', { textContent: `${ct.certification_name} — ${ct.issuing_organisation}` }),
     ]);
+
+    // Unassociated detected links review & manual reassignment section
+    const unassociated = Array.isArray(parsed.unassociated_links) ? parsed.unassociated_links : [];
+    if (unassociated.length > 0) {
+      const targetOptions = [
+        { value: '', label: 'Keep unassigned (do not merge)' },
+        { value: 'profile', label: 'Assign to Personal Profile Header Links' },
+        ...projChecks.map((p, idx) => ({ value: `project:${idx}`, label: `Project: ${p.item.project_title || `#${idx + 1}`}` })),
+        ...certChecks.map((c, idx) => ({ value: `cert:${idx}`, label: `Certification: ${c.item.certification_name || `#${idx + 1}`}` })),
+        ...expChecks.map((e, idx) => ({ value: `exp:${idx}`, label: `Experience: ${e.item.job_title || e.item.employer || `#${idx + 1}`}` })),
+        ...eduChecks.map((ed, idx) => ({ value: `edu:${idx}`, label: `Education: ${ed.item.qualification || `#${idx + 1}`}` })),
+      ];
+
+      const unassocBox = el('div', { style: 'margin-top: 0.75rem;' }, [
+        el('h4', { className: 'form-label', style: 'margin-bottom: 0.35rem;', textContent: `Unassigned Detected Links (${unassociated.length})` }),
+        el('p', { className: 'card-text', style: 'margin-bottom: 0.5rem;', textContent: 'Review these links detected in your CV and assign them to your Profile, a Project, a Certification, or an Experience entry before merging.' }),
+      ]);
+      const unassocList = el('div', { className: 'record-list' });
+      unassociated.forEach((lnk) => {
+        if (!lnk || !lnk.url) return;
+        const labelInput = el('input', { type: 'text', className: 'form-input', value: lnk.label || 'Link' });
+        const assignSel = el('select', { className: 'form-input' }, targetOptions.map((opt) => el('option', { value: opt.value, textContent: opt.label })));
+        const assignBtn = el('button', {
+          type: 'button',
+          className: 'btn btn-secondary btn-sm',
+          textContent: 'Assign',
+          onClick: () => {
+            const target = assignSel.value;
+            if (!target) return;
+            const linkPayload = {
+              label: labelInput.value.trim() || lnk.label || 'Link',
+              url: lnk.url,
+              category: lnk.category || 'other',
+              confirmed: true,
+            };
+            if (target === 'profile') {
+              personalLinkEditor.addLink(linkPayload);
+            } else if (target.startsWith('project:')) {
+              const idx = Number(target.split(':')[1]);
+              if (projChecks[idx]) projChecks[idx].linkEditor.addLink(linkPayload);
+            } else if (target.startsWith('cert:')) {
+              const idx = Number(target.split(':')[1]);
+              if (certChecks[idx]) certChecks[idx].linkEditor.addLink(linkPayload);
+            } else if (target.startsWith('exp:')) {
+              const idx = Number(target.split(':')[1]);
+              if (expChecks[idx]) expChecks[idx].linkEditor.addLink(linkPayload);
+            } else if (target.startsWith('edu:')) {
+              const idx = Number(target.split(':')[1]);
+              if (eduChecks[idx]) eduChecks[idx].linkEditor.addLink(linkPayload);
+            }
+            card.remove();
+          },
+        });
+        const card = el('div', { className: 'link-review-card' }, [
+          el('div', { style: 'display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.5rem; align-items: center;' }, [
+            createSafeExternalLink(lnk.label || lnk.url, lnk.url),
+            el('span', { className: 'status-badge', textContent: (lnk.category || 'other').replace(/_/g, ' ') }),
+          ]),
+          lnk.context ? el('p', { className: 'card-text', textContent: lnk.context }) : null,
+          el('div', { className: 'link-editor-row' }, [labelInput, assignSel, assignBtn]),
+        ]);
+        unassocList.appendChild(card);
+      });
+      unassocBox.appendChild(unassocList);
+      form.appendChild(unassocBox);
+    }
 
     form.appendChild(
       el('label', { style: 'display: flex; gap: 0.5rem; align-items: center; margin-top: 0.5rem; font-size: 0.875rem;' }, [

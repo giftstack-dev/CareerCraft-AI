@@ -23,6 +23,18 @@ def handle_supabase_error(exc: Exception) -> None:
     raise exc
 
 
+def execute_write_with_optional_links(write_fn: Any, payload: dict[str, Any]) -> Any:
+    """Execute a Supabase insert/update and gracefully retry without 'links' if migration 005 is pending."""
+    try:
+        return write_fn(payload)
+    except Exception as exc:  # noqa: BLE001
+        lower = str(exc).lower()
+        if "links" in payload and ("pgrst204" in lower or "links" in lower and ("column" in lower or "schema cache" in lower)):
+            fallback_payload = {k: v for k, v in payload.items() if k != "links"}
+            return write_fn(fallback_payload)
+        raise
+
+
 def compute_profile_completion(
     profile: dict[str, Any],
     experience: list[dict[str, Any]],

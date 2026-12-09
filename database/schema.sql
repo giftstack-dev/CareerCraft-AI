@@ -90,6 +90,7 @@ CREATE TABLE IF NOT EXISTS public.career_experience (
     is_current boolean NOT NULL DEFAULT false,
     responsibilities jsonb NOT NULL DEFAULT '[]'::jsonb,
     achievements jsonb NOT NULL DEFAULT '[]'::jsonb,
+    links jsonb NOT NULL DEFAULT '[]'::jsonb,
     created_at timestamptz NOT NULL DEFAULT now(),
     updated_at timestamptz NOT NULL DEFAULT now(),
     CONSTRAINT chk_experience_dates CHECK (
@@ -116,6 +117,7 @@ CREATE TABLE IF NOT EXISTS public.education (
     start_date date,
     end_date date,
     achievements text,
+    links jsonb NOT NULL DEFAULT '[]'::jsonb,
     created_at timestamptz NOT NULL DEFAULT now(),
     updated_at timestamptz NOT NULL DEFAULT now(),
     CONSTRAINT chk_education_dates CHECK (
@@ -163,6 +165,7 @@ CREATE TABLE IF NOT EXISTS public.projects (
     personal_contribution text,
     tools jsonb NOT NULL DEFAULT '[]'::jsonb,
     project_url text,
+    links jsonb NOT NULL DEFAULT '[]'::jsonb,
     created_at timestamptz NOT NULL DEFAULT now(),
     updated_at timestamptz NOT NULL DEFAULT now()
 );
@@ -184,6 +187,7 @@ CREATE TABLE IF NOT EXISTS public.certifications (
     issuing_organisation text NOT NULL,
     issue_date date,
     credential_url text,
+    links jsonb NOT NULL DEFAULT '[]'::jsonb,
     created_at timestamptz NOT NULL DEFAULT now(),
     updated_at timestamptz NOT NULL DEFAULT now()
 );

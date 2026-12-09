@@ -1,4 +1,4 @@
-"""Regression tests for CareerCraft AI responsive UI/UX redesign, accessibility, and workspace loading states."""
+"""Regression tests for CareerCraft AI minimalist homepage, responsive UI/UX, and workspace link editors."""
 
 from __future__ import annotations
 
@@ -16,54 +16,50 @@ def _read(rel_path: str) -> str:
 
 
 class TestUiRedesign(unittest.TestCase):
-    def test_homepage_structure_and_authentic_preview(self) -> None:
+    def test_minimalist_homepage_structure_and_copy(self) -> None:
         html = _read("index.html")
-        # Crisp hero and CTA copy
-        self.assertIn("Build Better Applications. Land Better Opportunities.", html)
-        self.assertIn("Get Started Free", html)
+        # Exact minimalist hero copy
+        self.assertIn("Your Next Career Move Starts Here.", html)
+        self.assertIn(
+            "Create tailored CVs, write compelling cover letters and prepare for your next opportunity with AI.",
+            html,
+        )
+        self.assertIn("Get Started — It's Free", html)
+        self.assertIn("Tailored applications. Real experience. No subscription.", html)
 
-        # Unified 4-link primary navbar (no Free Access link in top bar)
-        nav_match = re.search(r'<nav class="primary-nav"[^>]*>(.*?)</nav>', html, re.DOTALL)
-        self.assertIsNotNone(nav_match)
-        primary_nav = nav_match.group(1)
-        self.assertIn("Features", primary_nav)
-        self.assertIn("How It Works", primary_nav)
-        self.assertIn("About", primary_nav)
-        self.assertIn("Login", primary_nav)
-        self.assertNotIn("Free Access", primary_nav)
+        # Minimal header: Sign In + Get Started only
+        header_match = re.search(r'<header class="site-header">(.*?)</header>', html, re.DOTALL)
+        self.assertIsNotNone(header_match)
+        header_html = header_match.group(1)
+        self.assertIn('href="/login.html"', header_html)
+        self.assertIn("Sign In", header_html)
+        self.assertIn('href="/register.html"', header_html)
+        self.assertIn("Get Started", header_html)
+        self.assertNotIn("Free Access", header_html)
 
-        # Interactive preview tabs & sample disclaimers without fake user KPIs
-        self.assertIn("data-preview-tabs", html)
-        self.assertIn('role="tab"', html)
-        self.assertIn('role="tabpanel"', html)
-        self.assertIn("Sample Workspace Preview", html)
-        self.assertIn("Illustrative Example", html)
-        for fake_metric in ("92%", "4 Saved Roles", "6 Approved Docs"):
-            self.assertNotIn(fake_metric, html)
+        # No fake KPIs or sample workspace clutter on homepage
+        for removed in ("Sample Workspace Preview", "92%", "4 Saved Roles", "6 Approved Docs"):
+            self.assertNotIn(removed, html)
 
-        # Exact 6 core feature headings & 3 workflow steps
-        for heading in (
-            "AI CV Builder",
-            "Cover Letters and Application Assistance",
-            "Job Analysis and Compatibility",
-            "Personal Career Profile",
-            "Document Management and Application Tracking",
-            "Interview Preparation",
-        ):
-            self.assertIn(heading, html)
+        # Exact 3 compact core benefits & 3 steps
+        for benefit in ("BUILD", "ANALYSE", "PREPARE"):
+            self.assertIn(benefit, html)
+        self.assertIn("Tailored CVs and professional cover letters.", html)
+        self.assertIn("Understand job requirements and identify relevant skills.", html)
+        self.assertIn("Manage applications and practise for interviews.", html)
 
         for step in (
-            "Create your career profile.",
-            "Paste a job description.",
-            "Generate and customize your application.",
+            "Upload your CV.",
+            "Add a job description.",
+            "Generate your tailored application.",
         ):
             self.assertIn(step, html)
 
-        # Compact footer links
-        footer_match = re.search(r'<footer class="site-footer">(.*?)</footer>', html, re.DOTALL)
+        # Minimal compact footer links
+        footer_match = re.search(r'<footer class="site-footer[^>]*>(.*?)</footer>', html, re.DOTALL)
         self.assertIsNotNone(footer_match)
         footer_html = footer_match.group(1)
-        self.assertIn('href="/about.html"', footer_html)
+        self.assertIn("CareerCraft AI.", footer_html)
         self.assertIn('href="/privacy.html"', footer_html)
         self.assertIn('href="/terms.html"', footer_html)
         self.assertIn('href="/about.html#contact"', footer_html)
@@ -84,11 +80,27 @@ class TestUiRedesign(unittest.TestCase):
         self.assertIn("sidebar-link", shell_js)
         self.assertIn("sidebar.querySelectorAll('a')", shell_js)
 
-    def test_workspace_toolbars_have_no_inline_max_width_overrides(self) -> None:
+    def test_workspace_toolbars_and_link_safeguards(self) -> None:
         docs_html = _read("documents.html")
         apps_html = _read("applications.html")
         self.assertNotIn('style="max-width:', docs_html)
         self.assertNotIn('style="max-width:', apps_html)
+
+        ws_utils_js = _read("js/workspace-utils.js")
+        self.assertIn("export function isSafeHttpUrl", ws_utils_js)
+        self.assertIn("export function createSafeExternalLink", ws_utils_js)
+        self.assertIn("export function createSafeMailtoLink", ws_utils_js)
+        self.assertIn("export function createLinkEditorGroup", ws_utils_js)
+        self.assertIn("rel: 'noopener noreferrer'", ws_utils_js)
+
+        docs_js = _read("js/documents.js")
+        self.assertIn("doc-preview-contact-line", docs_js)
+        self.assertIn("doc-preview-entry-links", docs_js)
+        self.assertIn("createSafeExternalLink", docs_js)
+
+        cv_js = _read("js/cv-upload.js")
+        self.assertIn("/reprocess", cv_js)
+        self.assertIn("link-review-card", cv_js)
 
     def test_cv_upload_active_parsing_state_machine(self) -> None:
         cv_js = _read("js/cv-upload.js")
@@ -130,7 +142,8 @@ class TestUiRedesign(unittest.TestCase):
 
         dashboard_css = _read("css/dashboard.css")
         self.assertIn(".record-item-actions", dashboard_css)
-        self.assertIn(".split-workspace-aside > section:first-child .record-item", dashboard_css)
+        self.assertIn(".doc-preview-link", dashboard_css)
+        self.assertIn(".link-editor-row", dashboard_css)
         self.assertIn("overflow-wrap: anywhere", dashboard_css)
 
         responsive_css = _read("css/responsive.css")

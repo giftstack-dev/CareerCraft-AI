@@ -7,7 +7,17 @@ from typing import Any
 
 from flask import Blueprint, g, request
 
-from services.profile_service import get_full_profile, handle_supabase_error, record_notification
+from services.link_service import (
+    canonical_url_key,
+    classify_link_category,
+    clean_link_list,
+    default_label_for_category,
+)
+from services.profile_service import (
+    execute_write_with_optional_links,
+    get_full_profile,
+    handle_supabase_error,
+)
 from services.supabase_service import get_user_client
 from utils.auth import require_auth
 from utils.errors import NotFoundError, ValidationError, success_response
@@ -50,21 +60,29 @@ def _clean_string_list(value: Any, max_items: int = 25, item_max: int = 400) -> 
     return [item[:item_max] for item in items[:max_items]]
 
 
-def _clean_professional_links(value: Any) -> list[dict[str, str]]:
-    if value is None:
-        return []
-    if not isinstance(value, list):
-        raise ValidationError("Professional links must be a list.")
-    cleaned: list[dict[str, str]] = []
-    for item in value[:12]:
-        if isinstance(item, dict):
-            label = _clean_text(item.get("label") or item.get("platform") or "Link", 60)
-            url = _clean_text(item.get("url"), 300)
-            if url:
-                if not is_safe_http_url(url):
-                    raise ValidationError(f"Link '{label}' must use an http:// or https:// URL.")
-                cleaned.append({"label": label or "Link", "url": url})
-    return cleaned
+def _clean_professional_links(value: Any) -> list[dict[str, Any]]:
+    return clean_link_list(value, default_section="header", max_items=12, strict=True)
+
+
+def _clean_record_links_with_primary(
+    raw_links: Any,
+    primary_url: str | None,
+    *,
+    default_section: str,
+    default_primary_category: str,
+    default_primary_label: str,
+) -> tuple[str | None, list[dict[str, Any]]]:
+    cleaned_links = clean_link_list(raw_links, default_section=default_section, max_items=10, strict=True)
+    resolved_primary = primary_url
+    if resolved_primary:
+        p_key = canonical_url_key(resolved_primary)
+        if not any(canonical_url_key(x["url"]) == p_key for x in cleaned_links):
+            cat = default_primary_category or classify_link_category("", resolved_primary, default_section)
+            label = default_primary_label or default_label_for_category(cat, resolved_primary)
+            cleaned_links.insert(0, {"label": label, "url": resolved_primary, "category": cat, "confirmed": True})
+    elif cleaned_links:
+        resolved_primary = cleaned_links[0]["url"]
+    return resolved_primary, cleaned_links[:10]
 
 
 def _clean_languages(value: Any) -> list[dict[str, str]]:
@@ -171,6 +189,7 @@ def create_experience():
     if end_date and end_date < start_date:
         raise ValidationError("End date cannot be earlier than start date.")
 
+    exp_links = clean_link_list(payload.get("links"), default_section="experience", max_items=10, strict=True)
     row = {
         "user_id": g.current_user.user_id,
         "employer": employer,
@@ -180,9 +199,14 @@ def create_experience():
         "is_current": is_current,
         "responsibilities": _clean_string_list(payload.get("responsibilities")),
         "achievements": _clean_string_list(payload.get("achievements")),
+        "links": exp_links,
     }
+    client = get_user_client()
     try:
-        res = get_user_client().table("career_experience").insert(row).execute()
+        res = execute_write_with_optional_links(
+            lambda p: client.table("career_experience").insert(p).execute(),
+            row,
+        )
     except Exception as exc:  # noqa: BLE001
         handle_supabase_error(exc)
     return success_response(data={"item": (res.data or [{}])[0]}, message="Work experience added.", status_code=201)
@@ -216,7 +240,7 @@ def mutate_experience(record_id: str):
     if end_date and end_date < start_date:
         raise ValidationError("End date cannot be earlier than start date.")
 
-    updates = {
+    updates: dict[str, Any] = {
         "employer": employer,
         "job_title": job_title,
         "start_date": start_date,
@@ -225,8 +249,14 @@ def mutate_experience(record_id: str):
         "responsibilities": _clean_string_list(payload.get("responsibilities")),
         "achievements": _clean_string_list(payload.get("achievements")),
     }
+    if "links" in payload:
+        updates["links"] = clean_link_list(payload.get("links"), default_section="experience", max_items=10, strict=True)
+
     try:
-        res = client.table("career_experience").update(updates).eq("id", record_id).eq("user_id", user_id).execute()
+        res = execute_write_with_optional_links(
+            lambda p: client.table("career_experience").update(p).eq("id", record_id).eq("user_id", user_id).execute(),
+            updates,
+        )
     except Exception as exc:  # noqa: BLE001
         handle_supabase_error(exc)
     if not res.data:
@@ -248,6 +278,7 @@ def create_education():
     if start_date and end_date and end_date < start_date:
         raise ValidationError("End date cannot be earlier than start date.")
 
+    edu_links = clean_link_list(payload.get("links"), default_section="education", max_items=10, strict=True)
     row = {
         "user_id": g.current_user.user_id,
         "institution": institution,
@@ -256,9 +287,14 @@ def create_education():
         "start_date": start_date,
         "end_date": end_date,
         "achievements": _clean_optional_text(payload.get("achievements"), 1000),
+        "links": edu_links,
     }
+    client = get_user_client()
     try:
-        res = get_user_client().table("education").insert(row).execute()
+        res = execute_write_with_optional_links(
+            lambda p: client.table("education").insert(p).execute(),
+            row,
+        )
     except Exception as exc:  # noqa: BLE001
         handle_supabase_error(exc)
     return success_response(data={"item": (res.data or [{}])[0]}, message="Education record added.", status_code=201)
@@ -291,7 +327,7 @@ def mutate_education(record_id: str):
     if start_date and end_date and end_date < start_date:
         raise ValidationError("End date cannot be earlier than start date.")
 
-    updates = {
+    updates: dict[str, Any] = {
         "institution": institution,
         "qualification": qualification,
         "field_of_study": _clean_optional_text(payload.get("field_of_study"), 160),
@@ -299,8 +335,14 @@ def mutate_education(record_id: str):
         "end_date": end_date,
         "achievements": _clean_optional_text(payload.get("achievements"), 1000),
     }
+    if "links" in payload:
+        updates["links"] = clean_link_list(payload.get("links"), default_section="education", max_items=10, strict=True)
+
     try:
-        res = client.table("education").update(updates).eq("id", record_id).eq("user_id", user_id).execute()
+        res = execute_write_with_optional_links(
+            lambda p: client.table("education").update(p).eq("id", record_id).eq("user_id", user_id).execute(),
+            updates,
+        )
     except Exception as exc:  # noqa: BLE001
         handle_supabase_error(exc)
     if not res.data:
@@ -388,16 +430,29 @@ def create_project():
     if project_url and not is_safe_http_url(project_url):
         raise ValidationError("Project URL must use http:// or https://.")
 
+    resolved_primary, proj_links = _clean_record_links_with_primary(
+        payload.get("links"),
+        project_url,
+        default_section="projects",
+        default_primary_category="project_repository",
+        default_primary_label="",
+    )
+
     row = {
         "user_id": g.current_user.user_id,
         "project_title": project_title,
         "description": description,
         "personal_contribution": _clean_optional_text(payload.get("personal_contribution"), 1500),
         "tools": _clean_string_list(payload.get("tools"), max_items=20, item_max=60),
-        "project_url": project_url,
+        "project_url": resolved_primary,
+        "links": proj_links,
     }
+    client = get_user_client()
     try:
-        res = get_user_client().table("projects").insert(row).execute()
+        res = execute_write_with_optional_links(
+            lambda p: client.table("projects").insert(p).execute(),
+            row,
+        )
     except Exception as exc:  # noqa: BLE001
         handle_supabase_error(exc)
     return success_response(data={"item": (res.data or [{}])[0]}, message="Project added.", status_code=201)
@@ -429,15 +484,29 @@ def mutate_project(record_id: str):
     if project_url and not is_safe_http_url(project_url):
         raise ValidationError("Project URL must use http:// or https://.")
 
-    updates = {
+    updates: dict[str, Any] = {
         "project_title": project_title,
         "description": description,
         "personal_contribution": _clean_optional_text(payload.get("personal_contribution"), 1500),
         "tools": _clean_string_list(payload.get("tools"), max_items=20, item_max=60),
         "project_url": project_url,
     }
+    if "links" in payload:
+        resolved_primary, proj_links = _clean_record_links_with_primary(
+            payload.get("links"),
+            project_url,
+            default_section="projects",
+            default_primary_category="project_repository",
+            default_primary_label="",
+        )
+        updates["project_url"] = resolved_primary
+        updates["links"] = proj_links
+
     try:
-        res = client.table("projects").update(updates).eq("id", record_id).eq("user_id", user_id).execute()
+        res = execute_write_with_optional_links(
+            lambda p: client.table("projects").update(p).eq("id", record_id).eq("user_id", user_id).execute(),
+            updates,
+        )
     except Exception as exc:  # noqa: BLE001
         handle_supabase_error(exc)
     if not res.data:
@@ -458,15 +527,28 @@ def create_certification():
     if cred_url and not is_safe_http_url(cred_url):
         raise ValidationError("Credential URL must use http:// or https://.")
 
+    resolved_primary, cert_links = _clean_record_links_with_primary(
+        payload.get("links"),
+        cred_url,
+        default_section="certifications",
+        default_primary_category="credential_verification",
+        default_primary_label="Verify Credential",
+    )
+
     row = {
         "user_id": g.current_user.user_id,
         "certification_name": name,
         "issuing_organisation": org,
         "issue_date": issue_date,
-        "credential_url": cred_url,
+        "credential_url": resolved_primary,
+        "links": cert_links,
     }
+    client = get_user_client()
     try:
-        res = get_user_client().table("certifications").insert(row).execute()
+        res = execute_write_with_optional_links(
+            lambda p: client.table("certifications").insert(p).execute(),
+            row,
+        )
     except Exception as exc:  # noqa: BLE001
         handle_supabase_error(exc)
     return success_response(data={"item": (res.data or [{}])[0]}, message="Certification added.", status_code=201)
@@ -499,14 +581,28 @@ def mutate_certification(record_id: str):
     if cred_url and not is_safe_http_url(cred_url):
         raise ValidationError("Credential URL must use http:// or https://.")
 
-    updates = {
+    updates: dict[str, Any] = {
         "certification_name": name,
         "issuing_organisation": org,
         "issue_date": issue_date,
         "credential_url": cred_url,
     }
+    if "links" in payload:
+        resolved_primary, cert_links = _clean_record_links_with_primary(
+            payload.get("links"),
+            cred_url,
+            default_section="certifications",
+            default_primary_category="credential_verification",
+            default_primary_label="Verify Credential",
+        )
+        updates["credential_url"] = resolved_primary
+        updates["links"] = cert_links
+
     try:
-        res = client.table("certifications").update(updates).eq("id", record_id).eq("user_id", user_id).execute()
+        res = execute_write_with_optional_links(
+            lambda p: client.table("certifications").update(p).eq("id", record_id).eq("user_id", user_id).execute(),
+            updates,
+        )
     except Exception as exc:  # noqa: BLE001
         handle_supabase_error(exc)
     if not res.data:

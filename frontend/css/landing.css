@@ -2,33 +2,47 @@
    CareerCraft AI — Public Landing, Auth & Informational Page Layouts
    ========================================================================== */
 
+/* Landing Page Flex Viewport Structure */
+.landing-page {
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+}
+
+.landing-main {
+  flex: 1 0 auto;
+}
+
 /* Hero Section */
 .hero-section {
   background-color: var(--color-surface);
-  padding-block: var(--space-12);
-  border-bottom: 1px solid var(--color-border);
+  padding-block: clamp(2.5rem, 6vw, 4.25rem);
+}
+
+.hero-minimal {
+  background: linear-gradient(180deg, #FFFFFF 0%, #F8FAFC 100%);
 }
 
 .hero-centered {
-  max-width: 780px;
+  max-width: 720px;
   margin-inline: auto;
   text-align: center;
 }
 
 .hero-headline {
-  font-size: var(--text-hero);
+  font-size: clamp(1.875rem, 4.2vw, 3rem);
   font-weight: 700;
-  line-height: 1.12;
+  line-height: 1.1;
   color: var(--color-navy);
   text-wrap: balance;
   margin-bottom: var(--space-4);
 }
 
 .hero-copy {
-  font-size: var(--text-lg);
+  font-size: clamp(1rem, 1.4vw, 1.125rem);
   color: var(--color-text-muted);
   line-height: 1.6;
-  max-width: 52ch;
+  max-width: 50ch;
   margin-inline: auto;
   margin-bottom: var(--space-6);
 }
@@ -39,7 +53,7 @@
   align-items: center;
   justify-content: center;
   gap: var(--space-3);
-  margin-bottom: var(--space-5);
+  margin-bottom: var(--space-4);
 }
 
 .hero-meta {
@@ -47,7 +61,110 @@
   color: var(--color-text-secondary);
 }
 
-/* Product Interface Preview Section (Interactive Sample Preview, No Fake User Stats) */
+.section-header-tight {
+  margin-bottom: var(--space-6);
+}
+
+/* 3 Core Benefits (Compact Cards) */
+.benefits-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-5);
+}
+
+.benefit-card {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-4);
+  background-color: var(--color-bg);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  padding: var(--space-5);
+  min-width: 0;
+}
+
+.benefit-icon {
+  width: 36px;
+  height: 36px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-md);
+  background-color: var(--color-blue-subtle);
+  color: var(--color-blue);
+  flex-shrink: 0;
+}
+
+.benefit-icon svg {
+  width: 18px;
+  height: 18px;
+}
+
+.benefit-content {
+  min-width: 0;
+}
+
+.benefit-title {
+  font-family: var(--font-display);
+  font-size: var(--text-sm);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--color-navy);
+  margin-bottom: var(--space-1);
+}
+
+.benefit-text {
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+  line-height: 1.5;
+}
+
+/* How It Works (3 Simple Steps) */
+.steps-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-4);
+}
+
+.step-pill-card {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  background-color: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  padding: var(--space-4) var(--space-5);
+  min-width: 0;
+}
+
+.step-num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: var(--radius-sm);
+  background-color: var(--color-blue-subtle);
+  color: var(--color-blue);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.step-label {
+  font-family: var(--font-display);
+  font-size: var(--text-base);
+  font-weight: 600;
+  color: var(--color-navy);
+  line-height: 1.35;
+}
+
+.site-footer-minimal {
+  padding-block: var(--space-6);
+}
+
+/* Product Interface Preview Section & Sub-page Workflows */
 .preview-section {
   background-color: var(--color-bg);
 }
@@ -191,7 +308,6 @@
   color: var(--color-success-dark);
 }
 
-/* Core Features Grid (6 Concise Categories) */
 .features-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -222,7 +338,6 @@
   height: 18px;
 }
 
-/* How It Works 3-Step Workflow */
 .workflow-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -244,7 +359,6 @@
   margin-bottom: var(--space-2);
 }
 
-/* Final Call to Action Band */
 .cta-band {
   background-color: var(--color-surface);
 }

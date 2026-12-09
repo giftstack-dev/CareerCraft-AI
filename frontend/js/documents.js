@@ -1,5 +1,5 @@
 /**
- * CareerCraft AI — Document Library, Live Editor, Version Restore & Binary PDF/DOCX Export Controller
+ * CareerCraft AI — Document Library, Clickable Preview, Link-Aware Editor, Version Restore & PDF/DOCX Export
  */
 
 import { enforceProtectedRoute } from './route-guard.js';
@@ -7,9 +7,14 @@ import { clearAlert, showAlert } from './utils.js';
 import {
   authApiRequest,
   clearContainer,
+  createLinkEditorGroup,
+  createSafeExternalLink,
+  createSafeMailtoLink,
   downloadAuthenticatedBlob,
   el,
   formatDateTime,
+  isSafeHttpUrl,
+  normalizeRecordLinks,
   renderSkeletonList,
   statusBadgeClass,
 } from './workspace-utils.js';
@@ -144,14 +149,39 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
   }
 
+  function renderPreviewLinksRow(linksArray) {
+    const cleaned = normalizeRecordLinks(linksArray);
+    if (!cleaned.length) return null;
+    const row = el('div', { className: 'doc-preview-entry-links' });
+    cleaned.forEach((lnk) => {
+      row.appendChild(createSafeExternalLink(lnk.label || lnk.url, lnk.url, 'doc-preview-link'));
+    });
+    return row;
+  }
+
   function buildPreviewSheet(doc, content, tpl) {
     const sheet = el('div', { className: `doc-preview-sheet tpl-${tpl}` });
     const header = content.header || {};
     sheet.appendChild(el('h2', { textContent: header.full_name || doc.document_title }));
 
-    const contacts = [header.headline, header.email, header.phone, header.location, header.portfolio_url].filter(Boolean);
-    if (contacts.length) {
-      sheet.appendChild(el('p', { className: 'card-text', style: 'margin-bottom: 0.75rem;', textContent: contacts.join('  |  ') }));
+    const contactNodes = [];
+    if (header.headline) contactNodes.push(el('span', { textContent: header.headline }));
+    if (header.email) contactNodes.push(createSafeMailtoLink(header.email, 'doc-preview-link'));
+    if (header.phone) contactNodes.push(el('span', { textContent: header.phone }));
+    if (header.location) contactNodes.push(el('span', { textContent: header.location }));
+
+    const headerLinks = normalizeRecordLinks(header.links || [], header.portfolio_url || '', 'Portfolio');
+    headerLinks.forEach((lnk) => {
+      contactNodes.push(createSafeExternalLink(lnk.label || lnk.url, lnk.url, 'doc-preview-link'));
+    });
+
+    if (contactNodes.length) {
+      const contactLine = el('div', { className: 'doc-preview-contact-line' });
+      contactNodes.forEach((node, idx) => {
+        if (idx > 0) contactLine.appendChild(el('span', { textContent: '|', 'aria-hidden': 'true' }));
+        contactLine.appendChild(node);
+      });
+      sheet.appendChild(contactLine);
     }
 
     if (content.summary) {
@@ -168,9 +198,14 @@ document.addEventListener('DOMContentLoaded', async () => {
         sec.heading ? el('h3', { textContent: sec.heading }) : null,
       ]);
       if (sec.body) secNode.appendChild(el('p', { style: 'white-space: pre-line;', textContent: sec.body }));
+      const secLinksRow = renderPreviewLinksRow(sec.links || []);
+      if (secLinksRow) secNode.appendChild(secLinksRow);
+
       (sec.entries || []).forEach((entry) => {
         const titleLine = [entry.title, entry.meta].filter(Boolean).join(' — ');
         if (titleLine) secNode.appendChild(el('p', { style: 'font-weight: 600; margin-top: 0.5rem;', textContent: titleLine }));
+        const entryLinksRow = renderPreviewLinksRow(entry.links || []);
+        if (entryLinksRow) secNode.appendChild(entryLinksRow);
         if (entry.description) secNode.appendChild(el('p', { style: 'white-space: pre-line;', textContent: entry.description }));
         if (entry.bullets && entry.bullets.length) {
           secNode.appendChild(
@@ -213,6 +248,9 @@ document.addEventListener('DOMContentLoaded', async () => {
     const content = structuredClone(selectedDoc.structured_content || {});
     const header = content.header || {};
 
+    const previewBox = el('div', {});
+    let refreshLivePreview = () => {};
+
     const titleIn = el('input', { type: 'text', className: 'form-input', value: selectedDoc.document_title || '' });
     const tplSel = el('select', { className: 'form-input' }, [
       el('option', { value: 'classic_professional', textContent: 'Classic Professional' }),
@@ -227,6 +265,14 @@ document.addEventListener('DOMContentLoaded', async () => {
     const hdrEmail = el('input', { type: 'text', className: 'form-input', value: header.email || '' });
     const hdrPhone = el('input', { type: 'text', className: 'form-input', value: header.phone || '' });
     const hdrLoc = el('input', { type: 'text', className: 'form-input', value: header.location || '' });
+    const hdrPortfolio = el('input', { type: 'url', className: 'form-input', value: header.portfolio_url || '', placeholder: 'https://...' });
+    const hdrLinksEditor = createLinkEditorGroup({
+      links: normalizeRecordLinks(header.links || [], '', 'Link'),
+      titleLabel: 'Header Contact Links (LinkedIn, GitHub, Portfolio)',
+      addButtonLabel: '+ Add Header Link',
+      onChange: () => refreshLivePreview(),
+    });
+
     const summaryArea = el('textarea', { className: 'form-input' });
     summaryArea.value = content.summary || '';
 
@@ -237,6 +283,12 @@ document.addEventListener('DOMContentLoaded', async () => {
       bodyIn.value = sec.body || '';
       const bulletsIn = el('textarea', { className: 'form-input', placeholder: 'One bullet per line' });
       bulletsIn.value = (sec.bullets || []).join('\n');
+      const secLinksEditor = createLinkEditorGroup({
+        links: normalizeRecordLinks(sec.links || []),
+        titleLabel: 'Section Links (Optional)',
+        addButtonLabel: '+ Add Section Link',
+        onChange: () => refreshLivePreview(),
+      });
 
       const entryControls = (sec.entries || []).map((entry) => {
         const eTitle = el('input', { type: 'text', className: 'form-input', value: entry.title || '' });
@@ -245,18 +297,29 @@ document.addEventListener('DOMContentLoaded', async () => {
         eDesc.value = entry.description || '';
         const eBullets = el('textarea', { className: 'form-input', placeholder: 'One bullet per line' });
         eBullets.value = (entry.bullets || []).join('\n');
-        return { eTitle, eMeta, eDesc, eBullets };
+        const eLinksEditor = createLinkEditorGroup({
+          links: normalizeRecordLinks(entry.links || []),
+          titleLabel: 'Entry Hyperlinks',
+          addButtonLabel: '+ Add Entry Link',
+          onChange: () => refreshLivePreview(),
+        });
+        return {
+          recordId: entry.record_id || '',
+          eTitle,
+          eMeta,
+          eDesc,
+          eBullets,
+          eLinksEditor,
+        };
       });
 
-      return { hIn, bodyIn, bulletsIn, entryControls };
+      return { hIn, bodyIn, bulletsIn, secLinksEditor, entryControls, hadSecLinks: Boolean(sec.links && sec.links.length) };
     });
 
     const parasArea = el('textarea', { className: 'form-input', placeholder: 'Letter or statement paragraphs separated by a blank line' });
     parasArea.value = (content.paragraphs || []).join('\n\n');
     const closingArea = el('textarea', { className: 'form-input' });
     closingArea.value = content.closing || '';
-
-    const previewBox = el('div', {});
 
     function collectEditedContent() {
       return {
@@ -267,17 +330,22 @@ document.addEventListener('DOMContentLoaded', async () => {
           email: hdrEmail.value.trim(),
           phone: hdrPhone.value.trim(),
           location: hdrLoc.value.trim(),
+          portfolio_url: hdrPortfolio.value.trim(),
+          links: hdrLinksEditor.getLinks(),
         },
         summary: summaryArea.value.trim(),
         sections: sectionControls.map((sc) => ({
           heading: sc.hIn.value.trim(),
           body: sc.bodyIn.value.trim(),
           bullets: sc.bulletsIn.value.split('\n').map((b) => b.trim()).filter(Boolean),
+          links: sc.secLinksEditor.getLinks(),
           entries: sc.entryControls.map((ec) => ({
+            record_id: ec.recordId || '',
             title: ec.eTitle.value.trim(),
             meta: ec.eMeta.value.trim(),
             description: ec.eDesc.value.trim(),
             bullets: ec.eBullets.value.split('\n').map((b) => b.trim()).filter(Boolean),
+            links: ec.eLinksEditor.getLinks(),
           })),
         })),
         paragraphs: parasArea.value.split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean),
@@ -285,10 +353,10 @@ document.addEventListener('DOMContentLoaded', async () => {
       };
     }
 
-    function refreshLivePreview() {
+    refreshLivePreview = function updatePreview() {
       clearContainer(previewBox);
       previewBox.appendChild(buildPreviewSheet(selectedDoc, collectEditedContent(), tplSel.value));
-    }
+    };
 
     // Header actions toolbar (Approve, Export PDF, Export DOCX)
     const actionsBar = el('div', { style: 'display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0.75rem; margin-bottom: 1.25rem;' }, [
@@ -409,6 +477,22 @@ document.addEventListener('DOMContentLoaded', async () => {
         e.preventDefault();
         if (saving) return;
         clearAlert(alertBox);
+
+        const pUrl = hdrPortfolio.value.trim();
+        if (pUrl && !isSafeHttpUrl(pUrl)) {
+          hdrPortfolio.focus();
+          return showAlert(alertBox, 'Header Portfolio URL must start with http:// or https://.', 'error');
+        }
+        const validators = [hdrLinksEditor];
+        sectionControls.forEach((sc) => {
+          validators.push(sc.secLinksEditor);
+          sc.entryControls.forEach((ec) => validators.push(ec.eLinksEditor));
+        });
+        for (let i = 0; i < validators.length; i += 1) {
+          const errMsg = validators[i].validate();
+          if (errMsg) return showAlert(alertBox, errMsg, 'error');
+        }
+
         saving = true;
         saveBtn.disabled = true;
         saveBtn.textContent = 'Saving Version...';
@@ -440,10 +524,12 @@ document.addEventListener('DOMContentLoaded', async () => {
         el('div', { className: 'form-group' }, [el('label', { className: 'form-label', textContent: 'Headline' }), hdrHeadline]),
         el('div', { className: 'form-group' }, [el('label', { className: 'form-label', textContent: 'Location' }), hdrLoc]),
       ]),
-      el('div', { className: 'form-row-2' }, [
+      el('div', { className: 'form-row-3' }, [
         el('div', { className: 'form-group' }, [el('label', { className: 'form-label', textContent: 'Email' }), hdrEmail]),
         el('div', { className: 'form-group' }, [el('label', { className: 'form-label', textContent: 'Phone' }), hdrPhone]),
+        el('div', { className: 'form-group' }, [el('label', { className: 'form-label', textContent: 'Primary Portfolio URL' }), hdrPortfolio]),
       ]),
+      hdrLinksEditor.element,
       el('div', { className: 'form-group' }, [el('label', { className: 'form-label', textContent: 'Summary' }), summaryArea]),
     ]);
 
@@ -464,6 +550,9 @@ document.addEventListener('DOMContentLoaded', async () => {
           ])
         );
       }
+      if (sc.hadSecLinks || sc.entryControls.length === 0) {
+        secBox.appendChild(sc.secLinksEditor.element);
+      }
       sc.entryControls.forEach((ec) => {
         secBox.appendChild(
           el('div', { style: 'border-top: 1px solid var(--color-border); padding-top: 0.75rem; margin-top: 0.75rem;' }, [
@@ -471,6 +560,7 @@ document.addEventListener('DOMContentLoaded', async () => {
               el('div', { className: 'form-group' }, [el('label', { className: 'form-label', textContent: 'Entry Title' }), ec.eTitle]),
               el('div', { className: 'form-group' }, [el('label', { className: 'form-label', textContent: 'Dates / Meta' }), ec.eMeta]),
             ]),
+            ec.eLinksEditor.element,
             el('div', { className: 'form-group' }, [el('label', { className: 'form-label', textContent: 'Description' }), ec.eDesc]),
             el('div', { className: 'form-group' }, [el('label', { className: 'form-label', textContent: 'Bullets (one per line)' }), ec.eBullets]),
           ])

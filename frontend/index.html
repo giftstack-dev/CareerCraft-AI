@@ -3,15 +3,15 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>CareerCraft AI — Build Better Applications. Land Better Opportunities.</title>
+    <title>CareerCraft AI — Your Next Career Move Starts Here.</title>
     <meta
       name="description"
-      content="Create tailored CVs, professional cover letters and stronger job applications with AI using your confirmed career profile."
+      content="Create tailored CVs, write compelling cover letters and prepare for your next opportunity with AI."
     />
     <meta property="og:title" content="CareerCraft AI" />
     <meta
       property="og:description"
-      content="Build better applications and land better opportunities with tailored CVs, cover letters, compatibility checks, and interview preparation."
+      content="Create tailored CVs, write compelling cover letters and prepare for your next opportunity with AI."
     />
     <meta property="og:type" content="website" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -26,13 +26,13 @@
     <link rel="stylesheet" href="/css/landing.css" />
     <link rel="stylesheet" href="/css/responsive.css" />
   </head>
-  <body>
+  <body class="landing-page">
     <a class="skip-link" href="#main-content">Skip to main content</a>
 
     <header class="site-header">
-      <div class="container header-inner">
+      <div class="container header-inner header-inner-minimal">
         <a href="/index.html" class="brand-link" aria-label="CareerCraft AI Home">
-          <svg viewBox="0 0 40 40" width="30" height="30" fill="none" aria-hidden="true">
+          <svg viewBox="0 0 40 40" width="28" height="28" fill="none" aria-hidden="true">
             <rect width="40" height="40" rx="10" fill="#0F172A" />
             <path d="M12 10.5C12 9.67157 12.6716 9 13.5 9H22.25L28 14.75V29.5C28 30.3284 27.3284 31 26.5 31H13.5C12.6716 31 12 30.3284 12 29.5V10.5Z" stroke="#F8FAFC" stroke-width="1.75" stroke-linejoin="round" />
             <path d="M22 9V15H28" stroke="#94A3B8" stroke-width="1.5" stroke-linejoin="round" />
@@ -42,251 +42,35 @@
           <span>CareerCraft AI</span>
         </a>
 
-        <nav class="primary-nav" aria-label="Primary navigation">
-          <a href="/features.html" class="nav-link">Features</a>
-          <a href="/how-it-works.html" class="nav-link">How It Works</a>
-          <a href="/about.html" class="nav-link">About</a>
-          <a href="/login.html" class="nav-link">Login</a>
-        </nav>
-
-        <div class="header-actions">
-          <a href="/register.html" class="btn btn-primary">Get Started</a>
-        </div>
-
-        <button
-          id="mobile-menu-toggle"
-          type="button"
-          class="mobile-menu-btn"
-          aria-label="Toggle navigation menu"
-          aria-expanded="false"
-          aria-controls="mobile-drawer"
-        >
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
-            <line x1="3" y1="6" x2="21" y2="6" />
-            <line x1="3" y1="12" x2="21" y2="12" />
-            <line x1="3" y1="18" x2="21" y2="18" />
-          </svg>
-        </button>
-      </div>
-
-      <div id="mobile-drawer" class="mobile-drawer" aria-label="Mobile navigation">
-        <nav class="mobile-nav-list">
-          <a href="/features.html" class="mobile-nav-link">Features</a>
-          <a href="/how-it-works.html" class="mobile-nav-link">How It Works</a>
-          <a href="/about.html" class="mobile-nav-link">About</a>
-          <a href="/login.html" class="mobile-nav-link">Login</a>
-        </nav>
-        <div class="mobile-drawer-cta">
-          <a href="/register.html" class="btn btn-primary btn-full">Get Started</a>
+        <div class="header-actions-minimal">
+          <a href="/login.html" class="header-signin-link">Sign In</a>
+          <a href="/register.html" class="btn btn-primary header-cta-btn">Get Started</a>
         </div>
       </div>
     </header>
 
-    <main id="main-content">
-      <!-- 1. Hero Section -->
-      <section class="hero-section">
+    <main id="main-content" class="landing-main">
+      <!-- Hero Section -->
+      <section class="hero-section hero-minimal">
         <div class="container hero-centered">
-          <h1 class="hero-headline">Build Better Applications. Land Better Opportunities.</h1>
+          <h1 class="hero-headline">Your Next Career Move Starts Here.</h1>
           <p class="hero-copy">
-            Create tailored CVs, professional cover letters and stronger job applications with AI.
+            Create tailored CVs, write compelling cover letters and prepare for your next opportunity with AI.
           </p>
           <div class="hero-actions">
-            <a href="/register.html" class="btn btn-primary btn-lg">Get Started Free</a>
-            <a href="#how-it-works" class="btn btn-secondary btn-lg">See How It Works</a>
+            <a href="/register.html" class="btn btn-primary btn-lg">Get Started — It's Free</a>
           </div>
-          <p class="hero-meta">Free to use &middot; Built from your confirmed career profile &middot; PDF &amp; Word export</p>
+          <p class="hero-meta">Tailored applications. Real experience. No subscription.</p>
         </div>
       </section>
 
-      <!-- 2. Product Interface Preview -->
-      <section id="workspace-preview" class="section preview-section">
+      <!-- Core Benefits (3 Compact Groups) -->
+      <section class="section section-compact surface-white section-bordered" aria-labelledby="benefits-heading">
         <div class="container">
-          <div class="section-header section-header-centered">
-            <p class="section-kicker">Workspace Preview</p>
-            <h2 class="section-title">One workspace from profile to approved export</h2>
-          </div>
-
-          <div class="preview-shell" aria-label="Interactive sample workspace preview">
-            <div class="preview-shell-bar">
-              <div class="preview-title-group">
-                <span class="preview-label">Sample Workspace Preview</span>
-                <span class="preview-sample-note">Illustrative Example</span>
-              </div>
-              <div class="preview-tabs" role="tablist" aria-label="Preview views" data-preview-tabs>
-                <button
-                  type="button"
-                  role="tab"
-                  id="preview-tab-profile"
-                  aria-controls="preview-panel-profile"
-                  aria-selected="true"
-                  class="preview-tab-btn is-active"
-                >
-                  Career Profile
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  id="preview-tab-cv"
-                  aria-controls="preview-panel-cv"
-                  aria-selected="false"
-                  tabindex="-1"
-                  class="preview-tab-btn"
-                >
-                  Tailored CV
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  id="preview-tab-fit"
-                  aria-controls="preview-panel-fit"
-                  aria-selected="false"
-                  tabindex="-1"
-                  class="preview-tab-btn"
-                >
-                  Compatibility
-                </button>
-              </div>
-            </div>
-
-            <div class="preview-body">
-              <div id="preview-panel-profile" role="tabpanel" aria-labelledby="preview-tab-profile" class="preview-pane-grid">
-                <div class="preview-panel">
-                  <h3 class="preview-panel-title">Confirmed Career History</h3>
-                  <div class="preview-list">
-                    <div class="preview-row">
-                      <div>
-                        <div class="preview-role">Operations Analyst (Example)</div>
-                        <div class="preview-org">Northbridge Logistics &middot; Confirmed record</div>
-                      </div>
-                      <span class="preview-state preview-state-done">Confirmed</span>
-                    </div>
-                    <div class="preview-row">
-                      <div>
-                        <div class="preview-role">BSc Information Systems (Example)</div>
-                        <div class="preview-org">University Degree &middot; Verified dates</div>
-                      </div>
-                      <span class="preview-state preview-state-done">Confirmed</span>
-                    </div>
-                  </div>
-                </div>
-                <div class="preview-panel">
-                  <h3 class="preview-panel-title">Extracted CV Items Pending Review</h3>
-                  <div class="preview-list">
-                    <div class="preview-row">
-                      <div>
-                        <div class="preview-role">SQL, Python, Process Mapping</div>
-                        <div class="preview-org">Parsed skills &middot; Awaiting your confirmation</div>
-                      </div>
-                      <span class="preview-state">Ready for review</span>
-                    </div>
-                    <div class="preview-row">
-                      <div>
-                        <div class="preview-role">Warehouse Reporting Project</div>
-                        <div class="preview-org">Requires factual review before merge</div>
-                      </div>
-                      <span class="preview-state">Ready for review</span>
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              <div id="preview-panel-cv" role="tabpanel" aria-labelledby="preview-tab-cv" class="preview-pane-grid" hidden>
-                <div class="preview-panel">
-                  <h3 class="preview-panel-title">Application Studio Drafts</h3>
-                  <div class="preview-list">
-                    <div class="preview-row">
-                      <div>
-                        <div class="preview-role">Tailored CV &middot; Modern Minimalist</div>
-                        <div class="preview-org">Aligned to target job description</div>
-                      </div>
-                      <span class="preview-state preview-state-done">Approved</span>
-                    </div>
-                    <div class="preview-row">
-                      <div>
-                        <div class="preview-role">Cover Letter &middot; Concise Tone</div>
-                        <div class="preview-org">Editable draft with version history</div>
-                      </div>
-                      <span class="preview-state">Draft Ready</span>
-                    </div>
-                  </div>
-                </div>
-                <div class="preview-panel">
-                  <h3 class="preview-panel-title">Export &amp; Submission Controls</h3>
-                  <div class="preview-list">
-                    <div class="preview-row">
-                      <div>
-                        <div class="preview-role">PDF &amp; Word (.docx) Export</div>
-                        <div class="preview-org">Generated cleanly from approved content</div>
-                      </div>
-                      <span class="preview-state preview-state-done">Ready</span>
-                    </div>
-                    <div class="preview-row">
-                      <div>
-                        <div class="preview-role">Fact-Check Policy</div>
-                        <div class="preview-org">Only confirmed profile records included</div>
-                      </div>
-                      <span class="preview-state preview-state-done">Active</span>
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              <div id="preview-panel-fit" role="tabpanel" aria-labelledby="preview-tab-fit" class="preview-pane-grid" hidden>
-                <div class="preview-panel">
-                  <h3 class="preview-panel-title">Matched Requirements</h3>
-                  <div class="preview-list">
-                    <div class="preview-row">
-                      <div>
-                        <div class="preview-role">SQL Data Reporting &amp; Excel</div>
-                        <div class="preview-org">Backed by confirmed Operations Analyst role</div>
-                      </div>
-                      <span class="preview-state preview-state-done">Matched</span>
-                    </div>
-                    <div class="preview-row">
-                      <div>
-                        <div class="preview-role">Stakeholder Documentation</div>
-                        <div class="preview-org">Backed by confirmed project history</div>
-                      </div>
-                      <span class="preview-state preview-state-done">Matched</span>
-                    </div>
-                  </div>
-                </div>
-                <div class="preview-panel">
-                  <h3 class="preview-panel-title">Missing Evidence Flagged</h3>
-                  <div class="preview-list">
-                    <div class="preview-row">
-                      <div>
-                        <div class="preview-role">ERP Migration Certification</div>
-                        <div class="preview-org">Not in profile &middot; Flagged for clarification</div>
-                      </div>
-                      <span class="preview-state">Clarify</span>
-                    </div>
-                    <div class="preview-row">
-                      <div>
-                        <div class="preview-role">Targeted Interview Questions</div>
-                        <div class="preview-org">STAR prompts prepared around key skills</div>
-                      </div>
-                      <span class="preview-state preview-state-done">Ready</span>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <!-- 3. Core Features (6 Compact Categories) -->
-      <section id="features" class="section surface-white section-bordered">
-        <div class="container">
-          <div class="section-header section-header-centered">
-            <p class="section-kicker">Core Features</p>
-            <h2 class="section-title">Everything you need for focused applications</h2>
-          </div>
-
-          <div class="features-grid">
-            <article class="card feature-card">
-              <div class="feature-icon" aria-hidden="true">
+          <h2 id="benefits-heading" class="sr-only">Core Benefits</h2>
+          <div class="benefits-grid">
+            <article class="benefit-card">
+              <div class="benefit-icon" aria-hidden="true">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                   <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
                   <polyline points="14 2 14 8 20 8" />
@@ -294,145 +78,74 @@
                   <line x1="16" y1="17" x2="8" y2="17" />
                 </svg>
               </div>
-              <h3 class="card-title">AI CV Builder</h3>
-              <p class="card-text">
-                Generate tailored CVs across four structured templates using only confirmed career experience. Export clean PDF and editable Word files once approved.
-              </p>
-            </article>
-
-            <article class="card feature-card">
-              <div class="feature-icon" aria-hidden="true">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z" />
-                  <polyline points="22,6 12,13 2,6" />
-                </svg>
+              <div class="benefit-content">
+                <h3 class="benefit-title">BUILD</h3>
+                <p class="benefit-text">Tailored CVs and professional cover letters.</p>
               </div>
-              <h3 class="card-title">Cover Letters and Application Assistance</h3>
-              <p class="card-text">
-                Draft role-specific cover letters, personal statements, and screening answers within target length limits. Use Quick or Guided generation without fabricated claims.
-              </p>
             </article>
 
-            <article class="card feature-card">
-              <div class="feature-icon" aria-hidden="true">
+            <article class="benefit-card">
+              <div class="benefit-icon" aria-hidden="true">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                   <circle cx="11" cy="11" r="8" />
                   <line x1="21" y1="21" x2="16.65" y2="16.65" />
                 </svg>
               </div>
-              <h3 class="card-title">Job Analysis and Compatibility</h3>
-              <p class="card-text">
-                Extract mandatory requirements, preferred skills, and responsibilities from any pasted job description. Review matched strengths and missing evidence transparently.
-              </p>
-            </article>
-
-            <article class="card feature-card">
-              <div class="feature-icon" aria-hidden="true">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
-                  <circle cx="12" cy="7" r="4" />
-                </svg>
+              <div class="benefit-content">
+                <h3 class="benefit-title">ANALYSE</h3>
+                <p class="benefit-text">Understand job requirements and identify relevant skills.</p>
               </div>
-              <h3 class="card-title">Personal Career Profile</h3>
-              <p class="card-text">
-                Keep one structured record of your work history, education, skills, projects, and certifications. Review extracted CV details before merging anything.
-              </p>
             </article>
 
-            <article class="card feature-card">
-              <div class="feature-icon" aria-hidden="true">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                  <rect x="3" y="4" width="18" height="18" rx="2" ry="2" />
-                  <line x1="16" y1="2" x2="16" y2="6" />
-                  <line x1="8" y1="2" x2="8" y2="6" />
-                  <line x1="3" y1="10" x2="21" y2="10" />
-                </svg>
-              </div>
-              <h3 class="card-title">Document Management and Application Tracking</h3>
-              <p class="card-text">
-                Edit drafts side by side, restore earlier versions, and download approved files anytime. Organise saved roles, statuses, and interview dates privately.
-              </p>
-            </article>
-
-            <article class="card feature-card">
-              <div class="feature-icon" aria-hidden="true">
+            <article class="benefit-card">
+              <div class="benefit-icon" aria-hidden="true">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                   <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
                 </svg>
               </div>
-              <h3 class="card-title">Interview Preparation</h3>
-              <p class="card-text">
-                Practise role-specific, technical, and behavioural questions tailored to each target job. Prepare STAR responses grounded in your confirmed experience.
-              </p>
+              <div class="benefit-content">
+                <h3 class="benefit-title">PREPARE</h3>
+                <p class="benefit-text">Manage applications and practise for interviews.</p>
+              </div>
             </article>
           </div>
         </div>
       </section>
 
-      <!-- 4. How It Works (3 Concise Steps) -->
-      <section id="how-it-works" class="section section-bordered">
+      <!-- How It Works (3 Concise Steps) -->
+      <section class="section section-compact section-bordered" aria-labelledby="how-heading">
         <div class="container">
-          <div class="section-header section-header-centered">
-            <p class="section-kicker">How It Works</p>
-            <h2 class="section-title">Three steps to an application you can trust</h2>
+          <div class="section-header section-header-centered section-header-tight">
+            <h2 id="how-heading" class="section-title">How It Works</h2>
           </div>
 
-          <ol class="workflow-grid">
-            <li class="workflow-step">
-              <div class="workflow-number">01</div>
-              <h3 class="card-title">Create your career profile.</h3>
-              <p class="card-text">
-                Upload an existing PDF or Word CV for review, or enter your confirmed career background directly.
-              </p>
+          <ol class="steps-row">
+            <li class="step-pill-card">
+              <span class="step-num tabular-nums" aria-hidden="true">01</span>
+              <span class="step-label">Upload your CV.</span>
             </li>
-            <li class="workflow-step">
-              <div class="workflow-number">02</div>
-              <h3 class="card-title">Paste a job description.</h3>
-              <p class="card-text">
-                Supply any role you found independently to extract key criteria and check alignment against your profile.
-              </p>
+            <li class="step-pill-card">
+              <span class="step-num tabular-nums" aria-hidden="true">02</span>
+              <span class="step-label">Add a job description.</span>
             </li>
-            <li class="workflow-step">
-              <div class="workflow-number">03</div>
-              <h3 class="card-title">Generate and customize your application.</h3>
-              <p class="card-text">
-                Draft tailored CVs, cover letters, and screening answers, edit live, approve, and export PDF or DOCX.
-              </p>
+            <li class="step-pill-card">
+              <span class="step-num tabular-nums" aria-hidden="true">03</span>
+              <span class="step-label">Generate your tailored application.</span>
             </li>
           </ol>
         </div>
       </section>
-
-      <!-- 5. Final Call to Action -->
-      <section class="section cta-band section-bordered">
-        <div class="container">
-          <div class="cta-card">
-            <h2 class="section-title">Ready to prepare stronger applications?</h2>
-            <p class="section-subtitle">
-              Build your verified career profile once and tailor every application cleanly from one workspace.
-            </p>
-            <a href="/register.html" class="btn btn-primary btn-lg">Get Started Free</a>
-          </div>
-        </div>
-      </section>
     </main>
 
-    <!-- 6. Compact Footer -->
-    <footer class="site-footer">
+    <footer class="site-footer site-footer-minimal">
       <div class="container footer-compact-inner">
-        <div class="footer-brand-row">
-          <a href="/index.html" class="footer-brand">CareerCraft AI</a>
-          <p class="footer-copy">&copy; 2026 CareerCraft AI. All rights reserved.</p>
-        </div>
+        <span class="footer-brand">CareerCraft AI.</span>
         <nav class="footer-nav" aria-label="Footer navigation">
-          <a href="/about.html">About</a>
           <a href="/privacy.html">Privacy</a>
           <a href="/terms.html">Terms</a>
           <a href="/about.html#contact">Contact</a>
         </nav>
       </div>
     </footer>
-
-    <script type="module" src="/js/utils.js"></script>
   </body>
 </html>

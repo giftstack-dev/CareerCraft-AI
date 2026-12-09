@@ -108,6 +108,12 @@ def _collect_profile_corpus(
         else:
             parts.append(str(lang))
 
+    def _append_link_texts(links_list: Any) -> None:
+        for lnk in links_list or []:
+            if isinstance(lnk, dict):
+                parts.append(str(lnk.get("label") or ""))
+                parts.append(str(lnk.get("url") or ""))
+
     for exp in profile_bundle.get("experience") or []:
         parts.extend(
             [
@@ -119,6 +125,7 @@ def _collect_profile_corpus(
                 " ".join(str(x) for x in (exp.get("achievements") or [])),
             ]
         )
+        _append_link_texts(exp.get("links"))
 
     for edu in profile_bundle.get("education") or []:
         parts.extend(
@@ -131,6 +138,7 @@ def _collect_profile_corpus(
                 str(edu.get("achievements") or ""),
             ]
         )
+        _append_link_texts(edu.get("links"))
 
     for sk in profile_bundle.get("skills") or []:
         parts.append(str(sk.get("skill_name") or ""))
@@ -146,6 +154,7 @@ def _collect_profile_corpus(
                 str(proj.get("project_url") or ""),
             ]
         )
+        _append_link_texts(proj.get("links"))
 
     for cert in profile_bundle.get("certifications") or []:
         parts.extend(
@@ -156,6 +165,7 @@ def _collect_profile_corpus(
                 str(cert.get("credential_url") or ""),
             ]
         )
+        _append_link_texts(cert.get("links"))
 
     if extra_context:
         parts.append(extra_context)
@@ -270,7 +280,8 @@ def verify_document_grounding(
     seen_flags: set[tuple[str, str]] = set()
     segments = _extract_doc_text_segments(structured_content)
     for location, text in segments:
-        for match in METRIC_RE.finditer(text):
+        prose_text = re.sub(r"https?://\S+", " ", text)
+        for match in METRIC_RE.finditer(prose_text):
             raw_metric = match.group(0).strip()
             core_nums = [n.replace(",", "") for n in NUMERIC_CORE_RE.findall(raw_metric)]
             if core_nums and all(num not in confirmed_numbers for num in core_nums):
@@ -286,7 +297,7 @@ def verify_document_grounding(
                         }
                     )
 
-        for yr in YEAR_RE.findall(text):
+        for yr in YEAR_RE.findall(prose_text):
             # Ignore standalone current/target opportunity year references only if not part of profile
             if yr not in confirmed_years:
                 key = ("year", yr)

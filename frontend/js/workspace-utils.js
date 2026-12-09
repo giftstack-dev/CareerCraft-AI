@@ -196,3 +196,182 @@ export function statusBadgeClass(status) {
   }
   return 'status-badge';
 }
+
+export function isSafeHttpUrl(raw) {
+  if (typeof raw !== 'string') return false;
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.length > 1000 || /[\x00-\x1f\x7f<>"\s]/.test(trimmed)) {
+    return false;
+  }
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
+export function isSafeMailtoEmail(raw) {
+  if (typeof raw !== 'string') return false;
+  const trimmed = raw.trim();
+  if (!trimmed || /[\x00-\x1f\x7f<>?&"'#\s]/.test(trimmed)) return false;
+  return /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(trimmed);
+}
+
+export function createSafeExternalLink(label, url, className = 'record-link-item') {
+  const safeLabel = String(label || url || 'Link').trim();
+  if (!isSafeHttpUrl(url)) {
+    return el('span', { className: 'card-text', textContent: safeLabel });
+  }
+  return el('a', {
+    href: url.trim(),
+    target: '_blank',
+    rel: 'noopener noreferrer',
+    className,
+    textContent: safeLabel,
+  });
+}
+
+export function createSafeMailtoLink(email, className = 'doc-preview-link') {
+  const cleanEmail = String(email || '').trim();
+  if (!isSafeMailtoEmail(cleanEmail)) {
+    return el('span', { textContent: cleanEmail });
+  }
+  return el('a', {
+    href: `mailto:${cleanEmail}`,
+    className,
+    textContent: cleanEmail,
+  });
+}
+
+export function normalizeRecordLinks(linksArray, primaryUrl = '', primaryLabel = 'Link') {
+  const result = [];
+  const seen = new Set();
+  const pushItem = (lbl, url, category = 'other') => {
+    const cleanUrl = String(url || '').trim();
+    if (!isSafeHttpUrl(cleanUrl)) return;
+    const key = cleanUrl.replace(/\/+$/, '').toLowerCase();
+    if (seen.has(key)) return;
+    seen.add(key);
+    result.push({
+      label: String(lbl || 'Link').trim() || 'Link',
+      url: cleanUrl,
+      category: category || 'other',
+      confirmed: true,
+    });
+  };
+
+  if (Array.isArray(linksArray)) {
+    linksArray.forEach((item) => {
+      if (item && typeof item === 'object') {
+        pushItem(item.label || item.platform || item.title, item.url, item.category);
+      }
+    });
+  }
+  if (primaryUrl) {
+    pushItem(primaryLabel, primaryUrl, 'other');
+  }
+  return result;
+}
+
+export function createLinkEditorGroup({
+  links = [],
+  titleLabel = 'Links',
+  addButtonLabel = '+ Add Link',
+  onChange = null,
+} = {}) {
+  const stack = el('div', { className: 'link-editor-stack' });
+  const rows = [];
+
+  function triggerChange() {
+    if (typeof onChange === 'function') onChange();
+  }
+
+  function addRow(item = {}) {
+    const labelIn = el('input', {
+      type: 'text',
+      className: 'form-input',
+      placeholder: 'Label (e.g. GitHub, Demo)',
+      value: item.label || '',
+      onInput: triggerChange,
+    });
+    const urlIn = el('input', {
+      type: 'url',
+      className: 'form-input',
+      placeholder: 'https://...',
+      value: item.url || '',
+      onInput: triggerChange,
+    });
+    const category = item.category || 'other';
+    const removeBtn = el('button', {
+      type: 'button',
+      className: 'btn btn-danger btn-sm',
+      textContent: 'Remove',
+    });
+    const rowEl = el('div', { className: 'link-editor-row' }, [labelIn, urlIn, removeBtn]);
+    const rowObj = { rowEl, labelIn, urlIn, category };
+
+    removeBtn.addEventListener('click', () => {
+      const idx = rows.indexOf(rowObj);
+      if (idx >= 0) rows.splice(idx, 1);
+      rowEl.remove();
+      triggerChange();
+    });
+
+    rows.push(rowObj);
+    stack.appendChild(rowEl);
+  }
+
+  (Array.isArray(links) ? links : []).forEach((item) => {
+    if (item && (item.url || item.label)) {
+      addRow(item);
+    }
+  });
+
+  const addBtn = el('button', {
+    type: 'button',
+    className: 'btn btn-secondary btn-sm',
+    style: 'align-self: flex-start;',
+    textContent: addButtonLabel,
+    onClick: () => {
+      addRow({ label: '', url: '' });
+      triggerChange();
+    },
+  });
+
+  const wrapper = el('div', { className: 'form-group' }, [
+    titleLabel ? el('label', { className: 'form-label', textContent: titleLabel }) : null,
+    stack,
+    el('div', { style: 'margin-top: 0.45rem;' }, [addBtn]),
+  ]);
+
+  return {
+    element: wrapper,
+    addLink: (item) => {
+      addRow(item);
+      triggerChange();
+    },
+    getLinks: () => {
+      const out = [];
+      rows.forEach((r) => {
+        const url = r.urlIn.value.trim();
+        if (!url) return;
+        const label = r.labelIn.value.trim() || 'Link';
+        out.push({ label, url, category: r.category || 'other', confirmed: true });
+      });
+      return out;
+    },
+    validate: () => {
+      for (let i = 0; i < rows.length; i += 1) {
+        const url = rows[i].urlIn.value.trim();
+        if (url && !isSafeHttpUrl(url)) {
+          const hint = rows[i].labelIn.value.trim() || url;
+          rows[i].urlIn.focus();
+          return `Invalid URL for "${hint}". Please enter a valid http:// or https:// address.`;
+        }
+      }
+      return null;
+    },
+  };
+}
+

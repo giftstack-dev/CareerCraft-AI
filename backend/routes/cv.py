@@ -15,7 +15,18 @@ from services.cv_parser_service import (
     extract_text_from_cv,
     parse_cv_text_with_gemini,
 )
-from services.profile_service import handle_supabase_error, record_notification
+from services.link_service import (
+    canonical_url_key,
+    classify_link_category,
+    clean_link_list,
+    default_label_for_category,
+    normalize_url_candidate,
+)
+from services.profile_service import (
+    execute_write_with_optional_links,
+    handle_supabase_error,
+    record_notification,
+)
 from services.supabase_service import get_user_client
 from services.usage_service import enforce_daily_ai_quota, record_usage
 from utils.auth import require_auth
@@ -99,7 +110,7 @@ def get_cv(cv_id: str):
 @cv_bp.post("/upload")
 @require_auth(require_verified_email=True)
 def upload_cv():
-    """Upload PDF/DOCX CV to private Supabase Storage, validate readability, and save metadata."""
+    """Upload PDF/DOCX CV to private Supabase Storage, validate readability, extract hyperlinks, and save metadata."""
     if "file" not in request.files:
         raise ValidationError("No CV file was provided in the request.")
 
@@ -143,6 +154,7 @@ def upload_cv():
         "parsing_status": extraction["status"],
         "extracted_data": {
             "raw_text_preview": extraction["text"][:4000],
+            "extracted_links": extraction.get("links") or [],
             "page_count": extraction["page_count"],
             "readable": extraction["readable"],
             "reason": extraction["reason"],
@@ -162,22 +174,15 @@ def upload_cv():
             "item": item,
             "readable": extraction["readable"],
             "reason": extraction["reason"],
+            "extracted_links": extraction.get("links") or [],
         },
         message="CV uploaded successfully." if extraction["readable"] else extraction["reason"],
         status_code=201,
     )
 
 
-@cv_bp.post("/parse")
-@require_auth(require_verified_email=True)
-def parse_cv():
-    """Extract structured sections from a previously uploaded CV using Gemini (without overwriting profile)."""
-    payload = request.get_json(silent=True) or {}
-    cv_id = str(payload.get("cv_id", "")).strip()
-    if not is_valid_uuid(cv_id):
-        raise ValidationError("Valid cv_id is required.")
-
-    user_id = g.current_user.user_id
+def _execute_cv_parse(cv_id: str, user_id: str) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Shared parse/reprocess handler that updates existing CV row in place without duplicating uploaded_cvs."""
     client = get_user_client()
     try:
         res = (
@@ -223,10 +228,13 @@ def parse_cv():
     client.table("uploaded_cvs").update({"parsing_status": "extracting"}).eq("id", cv_id).eq("user_id", user_id).execute()
 
     try:
-        parsed, usage = parse_cv_text_with_gemini(extraction["text"])
+        extracted_links = extraction.get("links") or []
+        parsed, usage = parse_cv_text_with_gemini(extraction["text"], extracted_links=extracted_links)
+        stored_links = parsed.get("extracted_links") if isinstance(parsed, dict) else extracted_links
         parsed_bundle = {
             "readable": True,
             "page_count": extraction["page_count"],
+            "extracted_links": stored_links or extracted_links,
             "parsed": parsed,
         }
         updated = (
@@ -261,16 +269,42 @@ def parse_cv():
         )
         raise
 
+    return (updated.data or [cv_row])[0], parsed
+
+
+@cv_bp.post("/parse")
+@require_auth(require_verified_email=True)
+def parse_cv():
+    """Extract structured sections and hyperlinks from a previously uploaded CV using Gemini."""
+    payload = request.get_json(silent=True) or {}
+    cv_id = str(payload.get("cv_id", "")).strip()
+    if not is_valid_uuid(cv_id):
+        raise ValidationError("Valid cv_id is required.")
+
+    item, parsed = _execute_cv_parse(cv_id, g.current_user.user_id)
     return success_response(
-        data={"item": (updated.data or [cv_row])[0], "parsed": parsed},
-        message="CV parsed successfully. Review the extracted details before merging into your career profile.",
+        data={"item": item, "parsed": parsed},
+        message="CV parsed successfully. Review the extracted details and links before merging into your career profile.",
+    )
+
+
+@cv_bp.post("/<cv_id>/reprocess")
+@require_auth(require_verified_email=True)
+def reprocess_cv(cv_id: str):
+    """Re-extract text and hyperlinks from an already uploaded CV without creating duplicate CV records."""
+    if not is_valid_uuid(cv_id):
+        raise ValidationError("Invalid CV ID.")
+    item, parsed = _execute_cv_parse(cv_id, g.current_user.user_id)
+    return success_response(
+        data={"item": item, "parsed": parsed},
+        message="CV links and details reprocessed cleanly. Review before merging.",
     )
 
 
 @cv_bp.post("/confirm")
 @require_auth(require_verified_email=True)
 def confirm_cv_merge():
-    """Safely merge user-confirmed extracted CV sections without overwriting existing confirmed values unless selected."""
+    """Safely merge user-confirmed extracted CV sections & hyperlinks without overwriting existing confirmed values."""
     payload = request.get_json(silent=True) or {}
     cv_id = str(payload.get("cv_id", "")).strip()
     if not is_valid_uuid(cv_id):
@@ -289,7 +323,7 @@ def confirm_cv_merge():
         overwrite_existing_summary = bool(payload.get("overwrite_existing_fields", False))
         merged_counts = {"experience": 0, "education": 0, "skills": 0, "projects": 0, "certifications": 0}
 
-        # 1. Personal details & summary (fill empty fields unless explicit overwrite checked)
+        # 1. Personal details, summary & confirmed profile links
         personal = payload.get("personal_details") or {}
         profile_updates: dict[str, Any] = {}
         for key in ("full_name", "phone", "country", "city", "professional_title"):
@@ -297,10 +331,37 @@ def confirm_cv_merge():
             if val and (overwrite_existing_summary or not (existing_profile.get(key) or "").strip()):
                 profile_updates[key] = val[:160]
 
-        portfolio = str(personal.get("portfolio_url") or "").strip()
-        if portfolio and is_safe_http_url(portfolio):
-            if overwrite_existing_summary or not (existing_profile.get("portfolio_url") or "").strip():
-                profile_updates["portfolio_url"] = portfolio[:300]
+        portfolio = normalize_url_candidate(str(personal.get("portfolio_url") or ""))
+        if str(personal.get("portfolio_url") or "").strip() and not portfolio:
+            raise ValidationError("Portfolio URL must be a valid http:// or https:// URL.")
+        if portfolio and (overwrite_existing_summary or not (existing_profile.get("portfolio_url") or "").strip()):
+            profile_updates["portfolio_url"] = portfolio[:300]
+
+        incoming_prof_links = clean_link_list(
+            personal.get("professional_links"),
+            default_section="header",
+            max_items=12,
+            strict=True,
+        )
+        if incoming_prof_links:
+            existing_links = clean_link_list(
+                existing_profile.get("professional_links") or [],
+                default_section="header",
+                max_items=12,
+                strict=False,
+            )
+            if overwrite_existing_summary:
+                profile_updates["professional_links"] = incoming_prof_links
+            else:
+                merged_links = list(existing_links)
+                seen_keys = {canonical_url_key(x["url"]) for x in merged_links}
+                for lnk in incoming_prof_links:
+                    key = canonical_url_key(lnk["url"])
+                    if key not in seen_keys:
+                        seen_keys.add(key)
+                        merged_links.append(lnk)
+                if len(merged_links) > len(existing_links):
+                    profile_updates["professional_links"] = merged_links[:12]
 
         summary = str(payload.get("professional_summary") or "").strip()
         if summary and (overwrite_existing_summary or not (existing_profile.get("professional_summary") or "").strip()):
@@ -337,18 +398,22 @@ def confirm_cv_merge():
             end_dt = None if is_curr else _normalize_extracted_date(exp.get("end_date"))
             if end_dt and end_dt < start_dt:
                 end_dt = None
-            client.table("career_experience").insert(
-                {
-                    "user_id": user_id,
-                    "employer": employer,
-                    "job_title": title,
-                    "start_date": start_dt,
-                    "end_date": end_dt,
-                    "is_current": is_curr,
-                    "responsibilities": [str(r).strip()[:400] for r in (exp.get("responsibilities") or []) if str(r).strip()][:15],
-                    "achievements": [str(a).strip()[:400] for a in (exp.get("achievements") or []) if str(a).strip()][:15],
-                }
-            ).execute()
+            exp_links = clean_link_list(exp.get("links"), default_section="experience", max_items=10, strict=True)
+            exp_row = {
+                "user_id": user_id,
+                "employer": employer,
+                "job_title": title,
+                "start_date": start_dt,
+                "end_date": end_dt,
+                "is_current": is_curr,
+                "responsibilities": [str(r).strip()[:400] for r in (exp.get("responsibilities") or []) if str(r).strip()][:15],
+                "achievements": [str(a).strip()[:400] for a in (exp.get("achievements") or []) if str(a).strip()][:15],
+                "links": exp_links,
+            }
+            execute_write_with_optional_links(
+                lambda row_payload: client.table("career_experience").insert(row_payload).execute(),
+                exp_row,
+            )
             merged_counts["experience"] += 1
 
         # 3. Education records
@@ -361,17 +426,21 @@ def confirm_cv_merge():
             end_dt = _normalize_extracted_date(edu.get("end_date"))
             if start_dt and end_dt and end_dt < start_dt:
                 end_dt = None
-            client.table("education").insert(
-                {
-                    "user_id": user_id,
-                    "institution": inst,
-                    "qualification": qual,
-                    "field_of_study": str(edu.get("field_of_study") or "").strip()[:160] or None,
-                    "start_date": start_dt,
-                    "end_date": end_dt,
-                    "achievements": str(edu.get("achievements") or "").strip()[:1000] or None,
-                }
-            ).execute()
+            edu_links = clean_link_list(edu.get("links"), default_section="education", max_items=10, strict=True)
+            edu_row = {
+                "user_id": user_id,
+                "institution": inst,
+                "qualification": qual,
+                "field_of_study": str(edu.get("field_of_study") or "").strip()[:160] or None,
+                "start_date": start_dt,
+                "end_date": end_dt,
+                "achievements": str(edu.get("achievements") or "").strip()[:1000] or None,
+                "links": edu_links,
+            }
+            execute_write_with_optional_links(
+                lambda row_payload: client.table("education").insert(row_payload).execute(),
+                edu_row,
+            )
             merged_counts["education"] += 1
 
         # 4. Skills (upsert deduplicated)
@@ -393,17 +462,30 @@ def confirm_cv_merge():
             desc = str(proj.get("description") or "").strip()[:2000]
             if not title or not desc:
                 continue
-            purl = str(proj.get("project_url") or "").strip()
-            client.table("projects").insert(
-                {
-                    "user_id": user_id,
-                    "project_title": title,
-                    "description": desc,
-                    "personal_contribution": str(proj.get("personal_contribution") or "").strip()[:1500] or None,
-                    "tools": [str(t).strip()[:60] for t in (proj.get("tools") or []) if str(t).strip()][:15],
-                    "project_url": purl if is_safe_http_url(purl) else None,
-                }
-            ).execute()
+            proj_links = clean_link_list(proj.get("links"), default_section="projects", max_items=10, strict=True)
+            raw_purl = str(proj.get("project_url") or "").strip()
+            purl = normalize_url_candidate(raw_purl) if raw_purl else None
+            if raw_purl and not purl:
+                raise ValidationError(f"Project URL for '{title}' must use http:// or https://.")
+            if purl and not any(canonical_url_key(x["url"]) == canonical_url_key(purl) for x in proj_links):
+                cat = classify_link_category("", purl, "projects")
+                proj_links.insert(0, {"label": default_label_for_category(cat, purl), "url": purl, "category": cat, "confirmed": True})
+            elif not purl and proj_links:
+                purl = proj_links[0]["url"]
+
+            proj_row = {
+                "user_id": user_id,
+                "project_title": title,
+                "description": desc,
+                "personal_contribution": str(proj.get("personal_contribution") or "").strip()[:1500] or None,
+                "tools": [str(t).strip()[:60] for t in (proj.get("tools") or []) if str(t).strip()][:15],
+                "project_url": purl if purl and is_safe_http_url(purl) else None,
+                "links": proj_links,
+            }
+            execute_write_with_optional_links(
+                lambda row_payload: client.table("projects").insert(row_payload).execute(),
+                proj_row,
+            )
             merged_counts["projects"] += 1
 
         # 6. Certifications
@@ -412,21 +494,35 @@ def confirm_cv_merge():
             org = str(cert.get("issuing_organisation") or "").strip()[:160]
             if not cname or not org:
                 continue
-            curl = str(cert.get("credential_url") or "").strip()
-            client.table("certifications").insert(
-                {
-                    "user_id": user_id,
-                    "certification_name": cname,
-                    "issuing_organisation": org,
-                    "issue_date": _normalize_extracted_date(cert.get("issue_date")),
-                    "credential_url": curl if is_safe_http_url(curl) else None,
-                }
-            ).execute()
+            cert_links = clean_link_list(cert.get("links"), default_section="certifications", max_items=10, strict=True)
+            raw_curl = str(cert.get("credential_url") or "").strip()
+            curl = normalize_url_candidate(raw_curl) if raw_curl else None
+            if raw_curl and not curl:
+                raise ValidationError(f"Credential URL for '{cname}' must use http:// or https://.")
+            if curl and not any(canonical_url_key(x["url"]) == canonical_url_key(curl) for x in cert_links):
+                cert_links.insert(0, {"label": "Verify Credential", "url": curl, "category": "credential_verification", "confirmed": True})
+            elif not curl and cert_links:
+                curl = cert_links[0]["url"]
+
+            cert_row = {
+                "user_id": user_id,
+                "certification_name": cname,
+                "issuing_organisation": org,
+                "issue_date": _normalize_extracted_date(cert.get("issue_date")),
+                "credential_url": curl if curl and is_safe_http_url(curl) else None,
+                "links": cert_links,
+            }
+            execute_write_with_optional_links(
+                lambda row_payload: client.table("certifications").insert(row_payload).execute(),
+                cert_row,
+            )
             merged_counts["certifications"] += 1
 
         conf_status = "confirmed" if payload.get("mark_fully_confirmed", True) else "partially_confirmed"
         client.table("uploaded_cvs").update({"confirmation_status": conf_status}).eq("id", cv_id).eq("user_id", user_id).execute()
-        record_notification(user_id, "cv_confirm", "Confirmed and merged extracted CV details into career profile.")
+        record_notification(user_id, "cv_confirm", "Confirmed and merged extracted CV details and links into career profile.")
+    except ValidationError:
+        raise
     except Exception as exc:  # noqa: BLE001
         handle_supabase_error(exc)
 

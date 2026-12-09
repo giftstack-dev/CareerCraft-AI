@@ -17,6 +17,7 @@ from services.document_export_service import render_document_docx, render_docume
 from services.gemini_diagnostics import MalformedAIResponseError, parse_structured_json
 from services.gemini_service import GeminiService
 from services.grounding_service import verify_document_grounding
+from services.link_service import attach_confirmed_links_to_structured_content, sanitize_document_structured_content
 from services.profile_service import get_full_profile, handle_supabase_error, record_notification
 from services.supabase_service import get_user_client
 from services.usage_service import enforce_daily_ai_quota, record_usage
@@ -45,6 +46,12 @@ VALID_TEMPLATES = (
 VALID_TONES = ("professional", "confident", "concise", "academic", "warm")
 
 
+class DocLinkSchema(BaseModel):
+    label: str = ""
+    url: str = ""
+    category: str = ""
+
+
 class DocHeaderSchema(BaseModel):
     full_name: str = ""
     headline: str = ""
@@ -52,13 +59,16 @@ class DocHeaderSchema(BaseModel):
     phone: str = ""
     location: str = ""
     portfolio_url: str = ""
+    links: list[DocLinkSchema] = Field(default_factory=list)
 
 
 class DocEntrySchema(BaseModel):
+    record_id: str = ""
     title: str = ""
     meta: str = ""
     description: str = ""
     bullets: list[str] = Field(default_factory=list)
+    links: list[DocLinkSchema] = Field(default_factory=list)
 
 
 class DocSectionSchema(BaseModel):
@@ -66,6 +76,7 @@ class DocSectionSchema(BaseModel):
     body: str = ""
     entries: list[DocEntrySchema] = Field(default_factory=list)
     bullets: list[str] = Field(default_factory=list)
+    links: list[DocLinkSchema] = Field(default_factory=list)
 
 
 class GeneratedDocContentSchema(BaseModel):
@@ -224,9 +235,11 @@ def generate_documents():
         task_instruction = (
             f"Generate a polished, recruitment-ready '{doc_type}' draft in a '{tone}' tone formatted cleanly for the '{template}' style. "
             "CRITICAL NON-FABRICATION RULE: You may ONLY use facts, employers, titles, dates, degrees, certifications, skills, projects, "
-            "and achievements explicitly verified in CONFIRMED_PROFILE (or the user's ADDITIONAL_CONTEXT). "
-            "NEVER invent metrics, percentages, employers, job titles, skills, tools, or degrees. "
-            "Populate header fields from CONFIRMED_PROFILE contact details. For CVs, organize clear sections (Experience, Education, Skills, Projects, Certifications) using entries/bullets. "
+            "URLs, and achievements explicitly verified in CONFIRMED_PROFILE (or the user's ADDITIONAL_CONTEXT). "
+            "NEVER invent metrics, percentages, employers, job titles, skills, tools, degrees, or URLs. "
+            "Populate header fields and header.links from CONFIRMED_PROFILE contact details (LinkedIn, GitHub profile, portfolio, website). "
+            "For CVs, organize clear sections (Experience, Education, Skills, Projects, Certifications) using entries/bullets; "
+            "set entry.record_id to the matching CONFIRMED_PROFILE record id when applicable and keep each project, certification, or experience link only on its own matching entry (never dump links into the wrong section). "
             "For letters, statements, bios, or screening responses, write clear structured sections and/or paragraphs and closing. "
             "Include 1-3 factual grounding_notes stating which confirmed profile records supported this draft."
         )
@@ -287,6 +300,7 @@ def generate_documents():
                 "paragraphs": generated.get("paragraphs") or [],
                 "closing": generated.get("closing") or "",
             }
+            structured_content = attach_confirmed_links_to_structured_content(structured_content, profile_bundle)
 
             grounding_report = verify_document_grounding(
                 structured_content=structured_content,
@@ -482,7 +496,7 @@ def document_detail(doc_id: str):
     if "structured_content" in payload:
         if not isinstance(payload.get("structured_content"), dict):
             raise ValidationError("structured_content must be a JSON object.")
-        updates["structured_content"] = payload["structured_content"]
+        updates["structured_content"] = sanitize_document_structured_content(payload["structured_content"], strict=True)
         create_version = True
     elif "template" in updates and updates["template"] != current_doc.get("template"):
         create_version = True

@@ -56,9 +56,12 @@ def _summarize_confirmed_profile(profile_bundle: dict[str, Any]) -> dict[str, An
         "professional_title": prof.get("professional_title", ""),
         "professional_summary": prof.get("professional_summary", ""),
         "career_objective": prof.get("career_objective", ""),
+        "portfolio_url": prof.get("portfolio_url") or "",
+        "professional_links": prof.get("professional_links") or [],
         "languages": prof.get("languages") or [],
         "experience": [
             {
+                "id": e.get("id"),
                 "employer": e.get("employer"),
                 "job_title": e.get("job_title"),
                 "start_date": e.get("start_date"),
@@ -66,15 +69,18 @@ def _summarize_confirmed_profile(profile_bundle: dict[str, Any]) -> dict[str, An
                 "is_current": e.get("is_current"),
                 "responsibilities": e.get("responsibilities") or [],
                 "achievements": e.get("achievements") or [],
+                "links": e.get("links") or [],
             }
             for e in (profile_bundle.get("experience") or [])
         ],
         "education": [
             {
+                "id": ed.get("id"),
                 "institution": ed.get("institution"),
                 "qualification": ed.get("qualification"),
                 "field_of_study": ed.get("field_of_study"),
                 "achievements": ed.get("achievements"),
+                "links": ed.get("links") or [],
             }
             for ed in (profile_bundle.get("education") or [])
         ],
@@ -84,15 +90,24 @@ def _summarize_confirmed_profile(profile_bundle: dict[str, Any]) -> dict[str, An
         ],
         "projects": [
             {
+                "id": p.get("id"),
                 "title": p.get("project_title"),
                 "description": p.get("description"),
                 "contribution": p.get("personal_contribution"),
                 "tools": p.get("tools") or [],
+                "project_url": p.get("project_url") or "",
+                "links": p.get("links") or [],
             }
             for p in (profile_bundle.get("projects") or [])
         ],
         "certifications": [
-            {"name": c.get("certification_name"), "issuer": c.get("issuing_organisation")}
+            {
+                "id": c.get("id"),
+                "name": c.get("certification_name"),
+                "issuer": c.get("issuing_organisation"),
+                "credential_url": c.get("credential_url") or "",
+                "links": c.get("links") or [],
+            }
             for c in (profile_bundle.get("certifications") or [])
         ],
     }

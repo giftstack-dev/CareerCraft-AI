@@ -1,10 +1,20 @@
 /**
- * CareerCraft AI — Full Career Profile CRUD Controller
+ * CareerCraft AI — Full Career Profile CRUD Controller with Structured Link Management
  */
 
 import { enforceProtectedRoute } from './route-guard.js';
 import { clearAlert, showAlert } from './utils.js';
-import { authApiRequest, clearContainer, el, formatShortDate, renderSkeletonList } from './workspace-utils.js';
+import {
+  authApiRequest,
+  clearContainer,
+  createLinkEditorGroup,
+  createSafeExternalLink,
+  el,
+  formatShortDate,
+  isSafeHttpUrl,
+  normalizeRecordLinks,
+  renderSkeletonList,
+} from './workspace-utils.js';
 
 document.addEventListener('DOMContentLoaded', async () => {
   const ctx = await enforceProtectedRoute();
@@ -23,6 +33,16 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   let bundle = null;
   let editingId = null;
+
+  function renderRecordLinksRow(linksArray, primaryUrl = '', primaryLabel = 'Link') {
+    const resolved = normalizeRecordLinks(linksArray, primaryUrl, primaryLabel);
+    if (!resolved.length) return null;
+    const row = el('div', { className: 'record-links-row' });
+    resolved.forEach((lnk) => {
+      row.appendChild(createSafeExternalLink(lnk.label || lnk.url, lnk.url, 'record-link-item'));
+    });
+    return row;
+  }
 
   async function loadProfile() {
     let slowNoticeShown = false;
@@ -64,14 +84,11 @@ document.addEventListener('DOMContentLoaded', async () => {
     const cityIn = el('input', { type: 'text', className: 'form-input', value: p.city || '' });
     const portIn = el('input', { type: 'url', className: 'form-input', value: p.portfolio_url || '', placeholder: 'https://...' });
 
-    const linksIn = el('textarea', {
-      className: 'form-input',
-      placeholder: 'Label | https://url.example (one per line)',
+    const profLinkEditor = createLinkEditorGroup({
+      links: normalizeRecordLinks(p.professional_links || [], '', 'Link'),
+      titleLabel: 'Professional Links (LinkedIn, GitHub, Website, Portfolio)',
+      addButtonLabel: '+ Add Profile Link',
     });
-    linksIn.value = (p.professional_links || [])
-      .map((l) => (l && l.url ? `${l.label || 'Link'} | ${l.url}` : ''))
-      .filter(Boolean)
-      .join('\n');
 
     const langsIn = el('textarea', {
       className: 'form-input',
@@ -89,19 +106,18 @@ document.addEventListener('DOMContentLoaded', async () => {
         e.preventDefault();
         if (saveBtn.disabled) return;
         clearAlert(alertBox);
+
+        const pUrl = portIn.value.trim();
+        if (pUrl && !isSafeHttpUrl(pUrl)) {
+          portIn.focus();
+          return showAlert(alertBox, 'Portfolio URL must start with http:// or https://.', 'error');
+        }
+        const linkErr = profLinkEditor.validate();
+        if (linkErr) return showAlert(alertBox, linkErr, 'error');
+
         saveBtn.disabled = true;
         saveBtn.textContent = 'Saving...';
         try {
-          const links = linksIn.value
-            .split('\n')
-            .map((s) => s.trim())
-            .filter(Boolean)
-            .map((s) => {
-              const parts = s.split('|');
-              return parts.length >= 2
-                ? { label: parts[0].trim(), url: parts.slice(1).join('|').trim() }
-                : { label: 'Link', url: s };
-            });
           const langs = langsIn.value
             .split('\n')
             .map((s) => s.trim())
@@ -119,8 +135,8 @@ document.addEventListener('DOMContentLoaded', async () => {
               phone: phoneIn.value.trim(),
               country: countryIn.value.trim(),
               city: cityIn.value.trim(),
-              portfolio_url: portIn.value.trim(),
-              professional_links: links,
+              portfolio_url: pUrl,
+              professional_links: profLinkEditor.getLinks(),
               languages: langs,
             }),
           });
@@ -151,11 +167,9 @@ document.addEventListener('DOMContentLoaded', async () => {
         el('div', { className: 'form-group' }, [el('label', { className: 'form-label', textContent: 'Country' }), countryIn]),
         el('div', { className: 'form-group' }, [el('label', { className: 'form-label', textContent: 'City' }), cityIn]),
       ]),
-      el('div', { className: 'form-group' }, [el('label', { className: 'form-label', textContent: 'Portfolio URL' }), portIn]),
-      el('div', { className: 'form-row-2' }, [
-        el('div', { className: 'form-group' }, [el('label', { className: 'form-label', textContent: 'Professional links (Label | https://...)' }), linksIn]),
-        el('div', { className: 'form-group' }, [el('label', { className: 'form-label', textContent: 'Languages (one per line)' }), langsIn]),
-      ]),
+      el('div', { className: 'form-group' }, [el('label', { className: 'form-label', textContent: 'Primary Portfolio URL' }), portIn]),
+      profLinkEditor.element,
+      el('div', { className: 'form-group' }, [el('label', { className: 'form-label', textContent: 'Languages (one per line)' }), langsIn]),
       el('div', {}, [saveBtn]),
     ]);
     panel.appendChild(form);
@@ -217,6 +231,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     } else {
       items.forEach((item) => {
         const bullets = [...(item.responsibilities || []), ...(item.achievements || [])];
+        const linksRow = renderRecordLinksRow(item.links || []);
         list.appendChild(
           el('div', { className: 'record-item' }, [
             el('div', {}, [
@@ -225,6 +240,7 @@ document.addEventListener('DOMContentLoaded', async () => {
               bullets.length
                 ? el('ul', { className: 'doc-preview-bullets' }, bullets.map((b) => el('li', { textContent: b })))
                 : null,
+              linksRow,
             ]),
             el('div', { className: 'record-item-actions' }, [
               el('button', {
@@ -276,6 +292,12 @@ document.addEventListener('DOMContentLoaded', async () => {
     const achIn = el('textarea', { className: 'form-input', placeholder: 'One measurable achievement per line...' });
     achIn.value = editingItem ? (editingItem.achievements || []).join('\n') : '';
 
+    const expLinksEditor = createLinkEditorGroup({
+      links: normalizeRecordLinks(editingItem ? editingItem.links || [] : []),
+      titleLabel: 'Related Role Links (Company, Product, Publication)',
+      addButtonLabel: '+ Add Link',
+    });
+
     const submitLabel = editingItem ? 'Save Changes' : 'Add Experience';
     const submitBtn = el('button', { type: 'submit', className: 'btn btn-primary', textContent: submitLabel });
     const form = el('form', {
@@ -284,6 +306,10 @@ document.addEventListener('DOMContentLoaded', async () => {
         e.preventDefault();
         if (submitBtn.disabled) return;
         clearAlert(alertBox);
+
+        const linkErr = expLinksEditor.validate();
+        if (linkErr) return showAlert(alertBox, linkErr, 'error');
+
         submitBtn.disabled = true;
         submitBtn.textContent = 'Saving...';
         try {
@@ -299,6 +325,7 @@ document.addEventListener('DOMContentLoaded', async () => {
               is_current: currChk.checked,
               responsibilities: respIn.value,
               achievements: achIn.value,
+              links: expLinksEditor.getLinks(),
             }),
           });
           if (!res.success) return showAlert(alertBox, res.message, 'error');
@@ -325,6 +352,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         el('div', { className: 'form-group' }, [el('label', { className: 'form-label', textContent: 'Responsibilities (one per line)' }), respIn]),
         el('div', { className: 'form-group' }, [el('label', { className: 'form-label', textContent: 'Confirmed achievements (one per line)' }), achIn]),
       ]),
+      expLinksEditor.element,
       el('div', { style: 'display: flex; gap: 0.75rem;' }, [
         submitBtn,
         editingItem
@@ -346,12 +374,14 @@ document.addEventListener('DOMContentLoaded', async () => {
       list.appendChild(el('div', { className: 'empty-state' }, [el('p', { className: 'card-text', textContent: 'No education records added yet.' })]));
     } else {
       items.forEach((ed) => {
+        const linksRow = renderRecordLinksRow(ed.links || []);
         list.appendChild(
           el('div', { className: 'record-item' }, [
             el('div', {}, [
               el('strong', { textContent: `${ed.qualification} — ${ed.institution}` }),
               el('p', { className: 'card-text', textContent: `${ed.field_of_study || ''} (${formatShortDate(ed.start_date)} – ${formatShortDate(ed.end_date)})` }),
               ed.achievements ? el('p', { className: 'card-text', textContent: ed.achievements }) : null,
+              linksRow,
             ]),
             el('div', { className: 'record-item-actions' }, [
               el('button', { type: 'button', className: 'btn btn-secondary btn-sm', textContent: 'Edit', onClick: () => { editingId = ed.id; renderPanel(); } }),
@@ -386,6 +416,12 @@ document.addEventListener('DOMContentLoaded', async () => {
     const achIn = el('textarea', { className: 'form-input' });
     achIn.value = (editingItem && editingItem.achievements) || '';
 
+    const eduLinksEditor = createLinkEditorGroup({
+      links: normalizeRecordLinks(editingItem ? editingItem.links || [] : []),
+      titleLabel: 'Related Links (Thesis, Research, Programme Page)',
+      addButtonLabel: '+ Add Link',
+    });
+
     const submitLabel = editingItem ? 'Save Changes' : 'Add Education';
     const submitBtn = el('button', { type: 'submit', className: 'btn btn-primary', textContent: submitLabel });
     const form = el('form', {
@@ -394,6 +430,10 @@ document.addEventListener('DOMContentLoaded', async () => {
         e.preventDefault();
         if (submitBtn.disabled) return;
         clearAlert(alertBox);
+
+        const linkErr = eduLinksEditor.validate();
+        if (linkErr) return showAlert(alertBox, linkErr, 'error');
+
         submitBtn.disabled = true;
         submitBtn.textContent = 'Saving...';
         try {
@@ -408,6 +448,7 @@ document.addEventListener('DOMContentLoaded', async () => {
               start_date: startIn.value,
               end_date: endIn.value,
               achievements: achIn.value.trim(),
+              links: eduLinksEditor.getLinks(),
             }),
           });
           if (!res.success) return showAlert(alertBox, res.message, 'error');
@@ -431,6 +472,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         el('div', { className: 'form-group' }, [el('label', { className: 'form-label', textContent: 'End date' }), endIn]),
       ]),
       el('div', { className: 'form-group' }, [el('label', { className: 'form-label', textContent: 'Academic honours, thesis, or coursework' }), achIn]),
+      eduLinksEditor.element,
       el('div', { style: 'display: flex; gap: 0.75rem;' }, [
         submitBtn,
         editingItem
@@ -530,12 +572,14 @@ document.addEventListener('DOMContentLoaded', async () => {
       list.appendChild(el('div', { className: 'empty-state' }, [el('p', { className: 'card-text', textContent: 'No projects added yet.' })]));
     } else {
       items.forEach((pr) => {
+        const linksRow = renderRecordLinksRow(pr.links || [], pr.project_url || '', 'Project Link');
         list.appendChild(
           el('div', { className: 'record-item' }, [
             el('div', {}, [
               el('strong', { textContent: pr.project_title }),
               el('p', { className: 'card-text', textContent: pr.description }),
               pr.personal_contribution ? el('p', { className: 'card-text', textContent: `Contribution: ${pr.personal_contribution}` }) : null,
+              linksRow,
             ]),
             el('div', { className: 'record-item-actions' }, [
               el('button', { type: 'button', className: 'btn btn-secondary btn-sm', textContent: 'Edit', onClick: () => { editingId = pr.id; renderPanel(); } }),
@@ -570,6 +614,12 @@ document.addEventListener('DOMContentLoaded', async () => {
     contribIn.value = (editingItem && editingItem.personal_contribution) || '';
     const toolsIn = el('input', { type: 'text', className: 'form-input', value: editingItem ? (editingItem.tools || []).join(', ') : '', placeholder: 'Python, Flask, PostgreSQL' });
 
+    const projLinksEditor = createLinkEditorGroup({
+      links: normalizeRecordLinks(editingItem ? editingItem.links || [] : [], editingItem ? editingItem.project_url || '' : '', 'Project Link'),
+      titleLabel: 'Project Links (GitHub Repository, Live Demo, Documentation)',
+      addButtonLabel: '+ Add Project Link',
+    });
+
     const submitLabel = editingItem ? 'Save Changes' : 'Add Project';
     const submitBtn = el('button', { type: 'submit', className: 'btn btn-primary', textContent: submitLabel });
     const form = el('form', {
@@ -578,6 +628,15 @@ document.addEventListener('DOMContentLoaded', async () => {
         e.preventDefault();
         if (submitBtn.disabled) return;
         clearAlert(alertBox);
+
+        const primaryUrl = urlIn.value.trim();
+        if (primaryUrl && !isSafeHttpUrl(primaryUrl)) {
+          urlIn.focus();
+          return showAlert(alertBox, 'Primary Project URL must use http:// or https://.', 'error');
+        }
+        const linkErr = projLinksEditor.validate();
+        if (linkErr) return showAlert(alertBox, linkErr, 'error');
+
         submitBtn.disabled = true;
         submitBtn.textContent = 'Saving...';
         try {
@@ -591,7 +650,8 @@ document.addEventListener('DOMContentLoaded', async () => {
               description: descIn.value.trim(),
               personal_contribution: contribIn.value.trim(),
               tools,
-              project_url: urlIn.value.trim(),
+              project_url: primaryUrl,
+              links: projLinksEditor.getLinks(),
             }),
           });
           if (!res.success) return showAlert(alertBox, res.message, 'error');
@@ -607,8 +667,9 @@ document.addEventListener('DOMContentLoaded', async () => {
       el('h3', { className: 'card-title', textContent: editingItem ? 'Edit Project' : 'Add Project' }),
       el('div', { className: 'form-row-2' }, [
         el('div', { className: 'form-group' }, [el('label', { className: 'form-label', textContent: 'Project Title *' }), titleIn]),
-        el('div', { className: 'form-group' }, [el('label', { className: 'form-label', textContent: 'Project URL' }), urlIn]),
+        el('div', { className: 'form-group' }, [el('label', { className: 'form-label', textContent: 'Primary Project URL' }), urlIn]),
       ]),
+      projLinksEditor.element,
       el('div', { className: 'form-group' }, [el('label', { className: 'form-label', textContent: 'Description *' }), descIn]),
       el('div', { className: 'form-row-2' }, [
         el('div', { className: 'form-group' }, [el('label', { className: 'form-label', textContent: 'Your personal contribution' }), contribIn]),
@@ -635,11 +696,13 @@ document.addEventListener('DOMContentLoaded', async () => {
       list.appendChild(el('div', { className: 'empty-state' }, [el('p', { className: 'card-text', textContent: 'No certifications added yet.' })]));
     } else {
       items.forEach((ct) => {
+        const linksRow = renderRecordLinksRow(ct.links || [], ct.credential_url || '', 'Verify Credential');
         list.appendChild(
           el('div', { className: 'record-item' }, [
             el('div', {}, [
               el('strong', { textContent: `${ct.certification_name} — ${ct.issuing_organisation}` }),
               ct.issue_date ? el('p', { className: 'card-text', textContent: `Issued ${formatShortDate(ct.issue_date)}` }) : null,
+              linksRow,
             ]),
             el('div', { className: 'record-item-actions' }, [
               el('button', { type: 'button', className: 'btn btn-secondary btn-sm', textContent: 'Edit', onClick: () => { editingId = ct.id; renderPanel(); } }),
@@ -671,6 +734,12 @@ document.addEventListener('DOMContentLoaded', async () => {
     const dateIn = el('input', { type: 'date', className: 'form-input', value: (editingItem && editingItem.issue_date) || '' });
     const urlIn = el('input', { type: 'url', className: 'form-input', value: (editingItem && editingItem.credential_url) || '', placeholder: 'https://...' });
 
+    const certLinksEditor = createLinkEditorGroup({
+      links: normalizeRecordLinks(editingItem ? editingItem.links || [] : [], editingItem ? editingItem.credential_url || '' : '', 'Verify Credential'),
+      titleLabel: 'Credential Verification Links',
+      addButtonLabel: '+ Add Credential Link',
+    });
+
     const submitLabel = editingItem ? 'Save Changes' : 'Add Certification';
     const submitBtn = el('button', { type: 'submit', className: 'btn btn-primary', textContent: submitLabel });
     const form = el('form', {
@@ -679,6 +748,15 @@ document.addEventListener('DOMContentLoaded', async () => {
         e.preventDefault();
         if (submitBtn.disabled) return;
         clearAlert(alertBox);
+
+        const credUrl = urlIn.value.trim();
+        if (credUrl && !isSafeHttpUrl(credUrl)) {
+          urlIn.focus();
+          return showAlert(alertBox, 'Credential URL must use http:// or https://.', 'error');
+        }
+        const linkErr = certLinksEditor.validate();
+        if (linkErr) return showAlert(alertBox, linkErr, 'error');
+
         submitBtn.disabled = true;
         submitBtn.textContent = 'Saving...';
         try {
@@ -690,7 +768,8 @@ document.addEventListener('DOMContentLoaded', async () => {
               certification_name: nameIn.value.trim(),
               issuing_organisation: orgIn.value.trim(),
               issue_date: dateIn.value,
-              credential_url: urlIn.value.trim(),
+              credential_url: credUrl,
+              links: certLinksEditor.getLinks(),
             }),
           });
           if (!res.success) return showAlert(alertBox, res.message, 'error');
@@ -710,8 +789,9 @@ document.addEventListener('DOMContentLoaded', async () => {
       ]),
       el('div', { className: 'form-row-2' }, [
         el('div', { className: 'form-group' }, [el('label', { className: 'form-label', textContent: 'Issue Date' }), dateIn]),
-        el('div', { className: 'form-group' }, [el('label', { className: 'form-label', textContent: 'Credential URL' }), urlIn]),
+        el('div', { className: 'form-group' }, [el('label', { className: 'form-label', textContent: 'Primary Credential URL' }), urlIn]),
       ]),
+      certLinksEditor.element,
       el('div', { style: 'display: flex; gap: 0.75rem;' }, [
         submitBtn,
         editingItem
