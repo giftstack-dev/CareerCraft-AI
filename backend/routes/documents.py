@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import datetime, timezone
 import json
 from typing import Any
 
@@ -18,7 +19,12 @@ from services.gemini_diagnostics import MalformedAIResponseError, parse_structur
 from services.gemini_service import GeminiService
 from services.grounding_service import verify_document_grounding
 from services.link_service import attach_confirmed_links_to_structured_content, sanitize_document_structured_content
-from services.profile_service import get_full_profile, handle_supabase_error, record_notification
+from services.profile_service import (
+    execute_write_with_optional_columns,
+    get_full_profile,
+    handle_supabase_error,
+    record_notification,
+)
 from services.supabase_service import get_user_client
 from services.usage_service import enforce_daily_ai_quota, record_usage
 from utils.auth import require_auth
@@ -89,6 +95,13 @@ class GeneratedDocContentSchema(BaseModel):
     grounding_notes: list[str] = Field(default_factory=list)
 
 
+class SectionRegenerateSchema(BaseModel):
+    updated_text: str = ""
+    updated_bullets: list[str] = Field(default_factory=list)
+    updated_paragraphs: list[str] = Field(default_factory=list)
+    grounding_notes: list[str] = Field(default_factory=list)
+
+
 def _suggest_document_types(requested_docs: list[str], has_screening: bool) -> list[str]:
     joined = " ".join(str(x).lower() for x in requested_docs)
     chosen = ["cv"]
@@ -125,10 +138,32 @@ def generate_documents():
 
     extra_context = str(payload.get("additional_context") or "").strip()[:2500]
     job_id = str(payload.get("job_opportunity_id") or "").strip() or None
+    application_id = str(payload.get("application_id") or "").strip() or None
 
     client = get_user_client()
     job_row = None
     analysis_row = None
+    app_row = None
+
+    if application_id:
+        if not is_valid_uuid(application_id):
+            raise ValidationError("Invalid application_id.")
+        try:
+            ar_app = (
+                client.table("applications")
+                .select("*")
+                .eq("id", application_id)
+                .eq("user_id", user_id)
+                .limit(1)
+                .execute()
+            )
+            if not ar_app.data:
+                raise NotFoundError("Application record not found.")
+            app_row = ar_app.data[0]
+            if not job_id and app_row.get("job_opportunity_id"):
+                job_id = app_row.get("job_opportunity_id")
+        except Exception as exc:  # noqa: BLE001
+            handle_supabase_error(exc)
 
     if job_id:
         if not is_valid_uuid(job_id):
@@ -329,19 +364,25 @@ def generate_documents():
                 "auto_ran_steps": auto_ran_steps,
             }
 
-            inserted_doc = client.table("generated_documents").insert(
-                {
-                    "user_id": user_id,
-                    "job_opportunity_id": job_id,
-                    "document_type": doc_type,
-                    "document_title": doc_title,
-                    "structured_content": structured_content,
-                    "template": template,
-                    "document_status": "draft",
-                    "validation_info": validation_info,
-                    "current_version": 1,
-                }
-            ).execute()
+            insert_doc_payload: dict[str, Any] = {
+                "user_id": user_id,
+                "job_opportunity_id": job_id,
+                "document_type": doc_type,
+                "document_title": doc_title,
+                "structured_content": structured_content,
+                "template": template,
+                "document_status": "draft",
+                "validation_info": validation_info,
+                "current_version": 1,
+            }
+            if application_id:
+                insert_doc_payload["application_id"] = application_id
+
+            inserted_doc = execute_write_with_optional_columns(
+                lambda p: client.table("generated_documents").insert(p).execute(),
+                insert_doc_payload,
+                optional_cols=("application_id",),
+            )
             doc_row = (inserted_doc.data or [{}])[0]
 
             if doc_row.get("id"):
@@ -380,6 +421,28 @@ def generate_documents():
                 continue
             raise
 
+    updated_app = app_row
+    if app_row is not None and created_docs:
+        existing_done = app_row.get("completed_stages") or [1, 2, 3]
+        merged_done = sorted({int(x) for x in [*existing_done, 1, 2, 3, 4] if str(x).isdigit() and 1 <= int(x) <= 6})
+        current_stage = int(app_row.get("workflow_stage") or 4)
+        app_updates: dict[str, Any] = {
+            "workflow_stage": max(current_stage, 5),
+            "completed_stages": merged_done,
+            "last_workflow_step_at": datetime.now(timezone.utc).isoformat(),
+        }
+        if job_id and not app_row.get("job_opportunity_id"):
+            app_updates["job_opportunity_id"] = job_id
+        try:
+            res_app = execute_write_with_optional_columns(
+                lambda p: client.table("applications").update(p).eq("id", application_id).eq("user_id", user_id).execute(),
+                app_updates,
+                optional_cols=("workflow_stage", "completed_stages", "last_workflow_step_at"),
+            )
+            updated_app = (res_app.data or [app_row])[0]
+        except Exception:  # noqa: BLE001
+            updated_app = app_row
+
     record_notification(
         user_id,
         "document_generated",
@@ -399,6 +462,7 @@ def generate_documents():
             "warnings": warnings,
             "auto_ran_steps": auto_ran_steps,
             "compatibility": compat_results or None,
+            "application": updated_app,
         },
         message=msg,
         status_code=207 if partial else 201,
@@ -527,6 +591,223 @@ def document_detail(doc_id: str):
         handle_supabase_error(exc)
 
     return success_response(data={"item": updated_doc}, message="Document saved.")
+
+
+@documents_bp.post("/<doc_id>/regenerate-section")
+@require_auth(require_verified_email=True)
+def regenerate_document_section(doc_id: str):
+    """Regenerate a single targeted document section without altering other sections or confirmed links."""
+    if not is_valid_uuid(doc_id):
+        raise ValidationError("Invalid document ID.")
+
+    payload = request.get_json(silent=True) or {}
+    target_section = str(payload.get("target_section") or "").strip().lower()
+    instruction = str(payload.get("instruction") or "").strip()[:600]
+    tone = str(payload.get("tone") or "professional").strip().lower()
+    if tone not in VALID_TONES:
+        tone = "professional"
+
+    user_id = g.current_user.user_id
+    client = get_user_client()
+
+    try:
+        doc_res = (
+            client.table("generated_documents")
+            .select("*")
+            .eq("id", doc_id)
+            .eq("user_id", user_id)
+            .limit(1)
+            .execute()
+        )
+        if not doc_res.data:
+            raise NotFoundError("Document not found.")
+        current_doc = doc_res.data[0]
+    except Exception as exc:  # noqa: BLE001
+        handle_supabase_error(exc)
+
+    content = json.loads(json.dumps(current_doc.get("structured_content") or {}))
+    sections = content.get("sections") or []
+
+    section_idx: int | None = None
+    if target_section in ("summary", "paragraphs", "closing"):
+        pass
+    elif target_section.startswith("section:"):
+        raw_idx = target_section.split(":", 1)[1]
+        if not raw_idx.isdigit():
+            raise ValidationError("Invalid section index.")
+        section_idx = int(raw_idx)
+        if section_idx < 0 or section_idx >= len(sections):
+            raise ValidationError("Requested section does not exist in this document.")
+    else:
+        raise ValidationError("target_section must be 'summary', 'paragraphs', 'closing', or 'section:<index>'.")
+
+    profile_bundle = get_full_profile(user_id, client=client)
+    profile_summary = _summarize_confirmed_profile(profile_bundle)
+
+    job_row = None
+    analysis_row = None
+    job_id = current_doc.get("job_opportunity_id")
+    if job_id and is_valid_uuid(str(job_id)):
+        try:
+            jr = client.table("job_opportunities").select("*").eq("id", job_id).eq("user_id", user_id).limit(1).execute()
+            job_row = (jr.data or [None])[0]
+            ar = (
+                client.table("job_analyses")
+                .select("*")
+                .eq("job_opportunity_id", job_id)
+                .eq("user_id", user_id)
+                .order("updated_at", desc=True)
+                .limit(1)
+                .execute()
+            )
+            analysis_row = (ar.data or [None])[0]
+        except Exception as exc:  # noqa: BLE001
+            handle_supabase_error(exc)
+
+    enforce_daily_ai_quota(user_id)
+    cfg = current_app.config["APP_CONFIG"]
+    service = GeminiService.from_app_config()
+
+    current_excerpt: Any
+    if target_section == "summary":
+        current_excerpt = content.get("summary") or ""
+    elif target_section == "paragraphs":
+        current_excerpt = content.get("paragraphs") or []
+    elif target_section == "closing":
+        current_excerpt = content.get("closing") or ""
+    else:
+        current_excerpt = sections[section_idx]
+
+    task_instruction = (
+        f"Rewrite ONLY the '{target_section}' part of this '{current_doc.get('document_type', 'cv')}' document "
+        f"in a '{tone}' tone following the user's requested adjustment. "
+        "CRITICAL NON-FABRICATION RULE: Only use verified facts from CONFIRMED_PROFILE and the user's instruction. "
+        "Never invent employers, titles, dates, metrics, skills, degrees, or URLs. "
+        "For 'summary' or 'closing' or a section body, populate updated_text. "
+        "For 'paragraphs', populate updated_paragraphs. "
+        "For a bulleted section, populate updated_text (optional intro) and/or updated_bullets."
+    )
+    prompt_payload = {
+        "TARGET_SECTION": target_section,
+        "USER_INSTRUCTION": instruction or "Refine clarity, alignment, and conciseness while staying strictly grounded.",
+        "CURRENT_SECTION_CONTENT": current_excerpt,
+        "CONFIRMED_PROFILE": profile_summary,
+        "TARGET_OPPORTUNITY": {
+            "job_title": (job_row or {}).get("job_title"),
+            "company_name": (job_row or {}).get("company_name"),
+            "structured_analysis": (analysis_row or {}).get("structured_analysis") or {},
+        },
+    }
+
+    try:
+        res = service.generate_structured(
+            task_instruction=task_instruction,
+            user_payload=json.dumps(prompt_payload, ensure_ascii=False),
+            response_schema=SectionRegenerateSchema,
+        )
+        parsed = res.get("parsed")
+        if parsed is None:
+            try:
+                parsed = parse_structured_json(res.get("text"), finish_reason=res.get("finish_reason", ""))
+            except MalformedAIResponseError as exc:
+                raise ServiceUnavailableError(
+                    "The AI service returned an unreadable section edit. Please try again shortly.",
+                    error_code="ai_malformed_response",
+                ) from exc
+
+        if target_section == "summary":
+            updated_text = str(parsed.get("updated_text") or "").strip()
+            if not updated_text and parsed.get("updated_paragraphs"):
+                updated_text = "\n\n".join(str(p).strip() for p in parsed["updated_paragraphs"] if str(p).strip())
+            if updated_text:
+                content["summary"] = updated_text
+        elif target_section == "closing":
+            updated_text = str(parsed.get("updated_text") or "").strip()
+            if updated_text:
+                content["closing"] = updated_text
+        elif target_section == "paragraphs":
+            paras = [str(p).strip() for p in (parsed.get("updated_paragraphs") or []) if str(p).strip()]
+            if not paras and parsed.get("updated_text"):
+                paras = [p.strip() for p in str(parsed["updated_text"]).split("\n\n") if p.strip()]
+            if paras:
+                content["paragraphs"] = paras
+        elif section_idx is not None:
+            sec = dict(sections[section_idx])
+            if str(parsed.get("updated_text") or "").strip():
+                sec["body"] = str(parsed["updated_text"]).strip()
+            bullets = [str(b).strip() for b in (parsed.get("updated_bullets") or []) if str(b).strip()]
+            if bullets:
+                sec["bullets"] = bullets
+            # Preserve existing links cleanly on section & entries
+            sections[section_idx] = sec
+            content["sections"] = sections
+
+        content = attach_confirmed_links_to_structured_content(content, profile_bundle)
+        sanitized_content = sanitize_document_structured_content(content, strict=False)
+        grounding_report = verify_document_grounding(
+            structured_content=sanitized_content,
+            doc_type=str(current_doc.get("document_type") or "cv"),
+            profile_bundle=profile_bundle,
+            job_row=job_row,
+            analysis_row=analysis_row,
+            extra_context=instruction,
+        )
+
+        val_info = dict(current_doc.get("validation_info") or {})
+        val_info["grounded_in_confirmed_profile"] = grounding_report["verification_status"] == "verified"
+        val_info["verification_status"] = grounding_report["verification_status"]
+        val_info["grounding_report"] = grounding_report
+        if parsed.get("grounding_notes"):
+            val_info["grounding_notes"] = parsed["grounding_notes"]
+
+        next_version = int(current_doc.get("current_version") or 1) + 1
+        next_status = "reviewed" if current_doc.get("document_status") == "draft" else current_doc.get("document_status", "reviewed")
+
+        updated_res = (
+            client.table("generated_documents")
+            .update(
+                {
+                    "structured_content": sanitized_content,
+                    "validation_info": val_info,
+                    "current_version": next_version,
+                    "document_status": next_status,
+                }
+            )
+            .eq("id", doc_id)
+            .eq("user_id", user_id)
+            .execute()
+        )
+        updated_doc = (updated_res.data or [current_doc])[0]
+        client.table("document_versions").insert(
+            {
+                "user_id": user_id,
+                "document_id": doc_id,
+                "version_number": next_version,
+                "content_snapshot": sanitized_content,
+                "template_snapshot": updated_doc.get("template") or current_doc.get("template") or "classic_professional",
+            }
+        ).execute()
+
+        usage = res.get("usage")
+        record_usage(
+            user_id=user_id,
+            operation_type="regenerate_section",
+            ai_model=cfg.GEMINI_MODEL,
+            request_status="success",
+            prompt_tokens=getattr(usage, "prompt_token_count", None),
+            completion_tokens=getattr(usage, "candidates_token_count", None),
+            total_tokens=getattr(usage, "total_token_count", None),
+        )
+    except Exception:
+        record_usage(
+            user_id=user_id,
+            operation_type="regenerate_section",
+            ai_model=cfg.GEMINI_MODEL,
+            request_status="failed",
+        )
+        raise
+
+    return success_response(data={"item": updated_doc}, message="Section updated and saved.")
 
 
 @documents_bp.post("/<doc_id>/approve")

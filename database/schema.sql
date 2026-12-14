@@ -243,6 +243,8 @@ CREATE TABLE IF NOT EXISTS public.job_opportunities (
     original_job_description text NOT NULL,
     additional_instructions text,
     screening_questions jsonb NOT NULL DEFAULT '[]'::jsonb,
+    job_url text,
+    application_deadline date,
     created_at timestamptz NOT NULL DEFAULT now(),
     updated_at timestamptz NOT NULL DEFAULT now(),
     CONSTRAINT uq_job_opportunities_id_user UNIQUE (id, user_id)
@@ -286,7 +288,7 @@ CREATE TRIGGER trg_job_analyses_updated_at
 
 -- ------------------------------------------------------------------------------
 -- 10. applications
--- Private tracker for user-identified job applications.
+-- Private tracker for user-identified job applications and guided workflow state.
 -- ------------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS public.applications (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -299,12 +301,18 @@ CREATE TABLE IF NOT EXISTS public.applications (
         CHECK (status IN (
             'Saved',
             'Preparing',
+            'Ready to Apply',
             'Applied',
             'Interview',
             'Assessment',
             'Offer Received',
             'Not Selected'
         )),
+    workflow_stage integer NOT NULL DEFAULT 1 CHECK (workflow_stage >= 1 AND workflow_stage <= 6),
+    completed_stages jsonb NOT NULL DEFAULT '[]'::jsonb,
+    job_url text,
+    application_deadline date,
+    last_workflow_step_at timestamptz DEFAULT now(),
     notes text,
     interview_date timestamptz,
     follow_up_date date,
@@ -319,6 +327,7 @@ CREATE TABLE IF NOT EXISTS public.applications (
 
 CREATE INDEX IF NOT EXISTS idx_applications_user_id ON public.applications(user_id);
 CREATE INDEX IF NOT EXISTS idx_applications_status ON public.applications(user_id, status);
+CREATE INDEX IF NOT EXISTS idx_applications_user_stage ON public.applications(user_id, workflow_stage, updated_at DESC);
 
 DROP TRIGGER IF EXISTS trg_applications_updated_at ON public.applications;
 CREATE TRIGGER trg_applications_updated_at

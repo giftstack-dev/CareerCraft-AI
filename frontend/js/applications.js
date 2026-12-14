@@ -152,6 +152,13 @@ document.addEventListener('DOMContentLoaded', async () => {
       if (app.interview_date) metaBits.push(`Interview: ${formatDateTime(app.interview_date)}`);
       if (app.follow_up_date) metaBits.push(`Follow-up: ${formatShortDate(app.follow_up_date)}`);
 
+      const targetStage = Number(app.workflow_stage || 1) || 1;
+      const studioHref = `/application-studio.html?app=${encodeURIComponent(app.id)}&stage=${encodeURIComponent(String(targetStage))}`;
+      const prepParams = new URLSearchParams({
+        ...(app.job_opportunity_id ? { job: app.job_opportunity_id } : {}),
+        app: app.id,
+      });
+
       listEl.appendChild(
         el('div', { className: 'record-item' }, [
           el('div', {}, [
@@ -166,6 +173,18 @@ document.addEventListener('DOMContentLoaded', async () => {
             app.notes ? el('p', { className: 'card-text', style: 'margin-top: 0.35rem;', textContent: app.notes }) : null,
           ]),
           el('div', { className: 'record-item-actions' }, [
+            el('a', {
+              href: studioHref,
+              className: 'btn btn-primary btn-sm',
+              textContent: targetStage >= 6 || app.status === 'Applied' ? 'Open Workspace' : `Continue (Step ${targetStage})`,
+            }),
+            app.job_opportunity_id
+              ? el('a', {
+                  href: `/interview-prep.html?${prepParams.toString()}`,
+                  className: 'btn btn-secondary btn-sm',
+                  textContent: 'Interview Prep',
+                })
+              : null,
             el('button', {
               type: 'button',
               className: 'btn btn-secondary btn-sm',

@@ -2,10 +2,14 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
+import threading
+import time
 import urllib.error
 import urllib.request
+from collections import OrderedDict
 from dataclasses import dataclass
 from functools import lru_cache, wraps
 from typing import Any, Callable
@@ -21,6 +25,14 @@ from utils.errors import (
 )
 
 logger = logging.getLogger(__name__)
+
+# Short-lived, bounded in-memory verification cache keyed by SHA-256(token)
+# Avoids repeated Supabase /auth/v1/user round-trips across parallel dashboard/studio requests
+# while keeping unverified/invalid/error responses strictly uncached.
+_AUTH_USER_CACHE: OrderedDict[str, tuple[float, dict[str, Any], bool]] = OrderedDict()
+_AUTH_USER_CACHE_LOCK = threading.Lock()
+_AUTH_USER_CACHE_TTL_SEC = 45.0
+_AUTH_USER_CACHE_MAX_ENTRIES = 512
 
 
 @dataclass(frozen=True)
@@ -38,6 +50,25 @@ class AuthenticatedUser:
 def _get_jwks_client(jwks_url: str) -> jwt.PyJWKClient:
     """Cache PyJWKClient per JWKS URL to avoid fetching keys on every request."""
     return jwt.PyJWKClient(jwks_url, cache_keys=True, lifespan=3600)
+
+
+def clear_auth_user_cache() -> None:
+    """Clear the short-lived auth verification cache (used in tests or explicit revocations)."""
+    with _AUTH_USER_CACHE_LOCK:
+        _AUTH_USER_CACHE.clear()
+
+
+def _cache_key(token: str) -> str:
+    return hashlib.sha256(token.encode("utf-8", errors="ignore")).hexdigest()
+
+
+def _should_use_auth_cache() -> bool:
+    try:
+        if current_app.config.get("TESTING") and not current_app.config.get("ENABLE_AUTH_CACHE_IN_TESTS", False):
+            return False
+    except RuntimeError:
+        return False
+    return True
 
 
 def extract_bearer_token(auth_header: str | None) -> str:
@@ -231,8 +262,6 @@ def has_authoritative_email_verification(user_obj: dict[str, Any]) -> bool:
     if user_obj.get("email_confirmed_at") or user_obj.get("confirmed_at"):
         return True
 
-    # Handle OAuth identities (e.g., Google OAuth) where provider-verified email status
-    # is stored on server-managed identities rather than user-editable user_metadata.
     user_email = str(user_obj.get("email") or "").strip().lower()
     identities = user_obj.get("identities")
     if isinstance(identities, list):
@@ -259,14 +288,12 @@ def _verify_email_status(
 ) -> tuple[bool, dict[str, Any] | None]:
     """Determine authoritative email verification using Supabase Auth /auth/v1/user.
 
-    Never reads user_metadata.email_verified. Never silently converts network, SDK,
-    credential, or upstream errors into False.
+    Uses a bounded 45s cache only for verified users in production/runtime so concurrent
+    page bursts do not stall on repeated /auth/v1/user calls. Unverified users and errors
+    are never cached, and unit tests bypass the cache by default.
     """
     cfg = current_app.config["APP_CONFIG"]
 
-    # Unit tests using synthetic demo config + mocked decode_supabase_jwt without network
-    # can assert verification via top-level server JWT claims only when TESTING=True
-    # and urlopen / fetch_authenticated_supabase_user is not explicitly targeted.
     if (
         current_app.config.get("TESTING")
         and getattr(cfg, "SUPABASE_URL", "") == "https://demo.supabase.co"
@@ -279,8 +306,35 @@ def _verify_email_status(
             return bool(claims.get("email_verified")), None
         return False, None
 
+    use_cache = _should_use_auth_cache()
+    key = _cache_key(token) if use_cache else ""
+    now = time.monotonic()
+
+    if use_cache:
+        with _AUTH_USER_CACHE_LOCK:
+            cached = _AUTH_USER_CACHE.get(key)
+            if cached:
+                exp_ts, cached_user, cached_verified = cached
+                if exp_ts > now and str(cached_user.get("id")) == str(user_id):
+                    _AUTH_USER_CACHE.move_to_end(key)
+                    return cached_verified, cached_user
+                _AUTH_USER_CACHE.pop(key, None)
+
     user_obj = fetch_authenticated_supabase_user(token=token, expected_user_id=user_id)
-    return has_authoritative_email_verification(user_obj), user_obj
+    verified = has_authoritative_email_verification(user_obj)
+
+    if use_cache and verified:
+        jwt_exp = float(claims.get("exp") or 0)
+        wall_remaining = max(0.0, jwt_exp - time.time()) if jwt_exp else _AUTH_USER_CACHE_TTL_SEC
+        ttl = min(_AUTH_USER_CACHE_TTL_SEC, wall_remaining)
+        if ttl > 1.0:
+            with _AUTH_USER_CACHE_LOCK:
+                _AUTH_USER_CACHE[key] = (now + ttl, user_obj, True)
+                _AUTH_USER_CACHE.move_to_end(key)
+                while len(_AUTH_USER_CACHE) > _AUTH_USER_CACHE_MAX_ENTRIES:
+                    _AUTH_USER_CACHE.popitem(last=False)
+
+    return verified, user_obj
 
 
 _ORIGINAL_FETCH_USER_FN = fetch_authenticated_supabase_user

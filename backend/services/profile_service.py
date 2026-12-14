@@ -35,6 +35,36 @@ def execute_write_with_optional_links(write_fn: Any, payload: dict[str, Any]) ->
         raise
 
 
+def execute_write_with_optional_columns(
+    write_fn: Any,
+    payload: dict[str, Any],
+    optional_cols: tuple[str, ...] | list[str],
+) -> Any:
+    """Execute a Supabase write and gracefully strip optional migration columns if schema is pending."""
+    try:
+        return write_fn(payload)
+    except Exception as exc:  # noqa: BLE001
+        lower = str(exc).lower()
+        has_opt = any(col in payload for col in optional_cols)
+        is_missing_col = (
+            "pgrst204" in lower
+            or "schema cache" in lower
+            or ("column" in lower and any(col.lower() in lower for col in optional_cols))
+            or ("applications_status_check" in lower and payload.get("status") == "Ready to Apply")
+        )
+        if has_opt and is_missing_col:
+            fallback_payload = {k: v for k, v in payload.items() if k not in optional_cols}
+            if fallback_payload.get("status") == "Ready to Apply" and "applications_status_check" in lower:
+                fallback_payload["status"] = "Preparing"
+            if not fallback_payload:
+                return None
+            return write_fn(fallback_payload)
+        if "applications_status_check" in lower and payload.get("status") == "Ready to Apply":
+            fallback_payload = {**payload, "status": "Preparing"}
+            return write_fn(fallback_payload)
+        raise
+
+
 def compute_profile_completion(
     profile: dict[str, Any],
     experience: list[dict[str, Any]],

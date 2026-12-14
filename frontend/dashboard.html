@@ -3,8 +3,8 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Dashboard — CareerCraft AI</title>
-    <meta name="description" content="CareerCraft AI personalised career preparation workspace dashboard." />
+    <title>Home — CareerCraft AI</title>
+    <meta name="description" content="CareerCraft AI calm minimalist career preparation workspace." />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700&display=swap" rel="stylesheet" />
@@ -19,8 +19,8 @@
     <div id="auth-loading-gate" class="auth-gate" role="status" aria-live="polite">
       <div class="auth-gate-card">
         <div class="auth-gate-spinner" aria-hidden="true"></div>
-        <h1 class="card-title">Loading workspace</h1>
-        <p class="card-text">Verifying your authenticated session...</p>
+        <h1 class="card-title">Loading your workspace.</h1>
+        <p class="card-text">Checking your session...</p>
       </div>
     </div>
 
@@ -29,104 +29,62 @@
 
       <div class="workspace-main-col">
         <header class="workspace-topbar">
-          <h1 class="workspace-page-title">Dashboard</h1>
+          <h1 class="workspace-page-title">Home</h1>
           <div class="workspace-user-bar">
             <span id="header-user-name">Account</span>
             <button type="button" class="btn btn-secondary btn-sm" data-logout-btn>Logout</button>
           </div>
         </header>
 
-        <main id="main-content" class="workspace-content">
+        <main id="main-content" class="workspace-content dashboard-minimal">
           <div id="dashboard-alert" class="alert" role="alert" hidden style="margin-bottom: var(--space-5);"></div>
 
-          <section class="card" style="margin-bottom: var(--space-6);">
-            <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--space-4);">
+          <section class="home-greeting-section">
+            <h2 id="welcome-heading" class="home-greeting-title">Welcome back</h2>
+            <p id="welcome-subtitle" class="home-greeting-subtitle">What would you like to work on today?</p>
+          </section>
+
+          <section class="card home-primary-card" aria-label="Start a new application">
+            <div class="home-primary-card-body">
               <div>
-                <h2 id="welcome-heading" class="section-title" style="font-size: var(--text-2xl);">Welcome back</h2>
-                <p id="welcome-subtitle" class="card-text">
-                  Organise your verified career profile, tailor documents to target roles, and prepare for interviews.
+                <h3 class="card-title">Prepare your next job application</h3>
+                <p class="card-text">
+                  Confirm your profile, analyse a job description, generate tailored documents, and track your application in one connected flow.
                 </p>
               </div>
-              <div style="display: flex; flex-wrap: wrap; gap: var(--space-2);">
-                <a href="/job-analyzer.html" class="btn btn-primary">Analyse Job Description</a>
-                <a href="/application-studio.html" class="btn btn-secondary">Generate Document</a>
-                <a href="/cv-upload.html" class="btn btn-secondary">Upload CV</a>
-              </div>
+              <a href="/application-studio.html?new=1" class="btn btn-primary">+ New Application</a>
             </div>
           </section>
 
-          <section aria-label="Profile completion" class="card" style="margin-bottom: var(--space-6);">
-            <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--space-3); margin-bottom: var(--space-3);">
-              <div>
-                <h3 class="card-title" style="margin-bottom: 0.25rem;">Career Profile Readiness</h3>
-                <p id="completion-summary-text" class="card-text">Checking your confirmed career sections...</p>
-              </div>
-              <span id="completion-pct-badge" class="status-badge status-badge-info tabular-nums">0% Complete</span>
-            </div>
-            <div class="progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="completion-progress-bar">
-              <div id="completion-progress-fill" class="progress-fill" style="width: 0%;"></div>
-            </div>
-            <div id="completion-suggestions" class="record-list" style="margin-top: var(--space-4);"></div>
+          <section class="home-quick-actions" aria-label="Secondary actions">
+            <a href="/cv-upload.html" class="home-quick-action">
+              <strong>Update My CV</strong>
+              <span>Upload or refresh your master CV &amp; profile details</span>
+            </a>
+            <a href="/documents.html" class="home-quick-action">
+              <strong>My Documents</strong>
+              <span>Review, approve, or export saved drafts</span>
+            </a>
+            <a href="/interview-prep.html" class="home-quick-action">
+              <strong>Interview Preparation</strong>
+              <span>Practise role-specific &amp; STAR questions</span>
+            </a>
           </section>
 
-          <section aria-label="Workspace metrics" class="stats-grid">
-            <div class="stat-card">
-              <div class="stat-label">Saved Opportunities</div>
-              <div id="metric-opportunities" class="stat-value tabular-nums">0</div>
-              <div class="stat-note"><a href="/job-analyzer.html">Manage opportunities &rarr;</a></div>
+          <section id="continue-application-section" class="card home-continue-card" aria-label="Continue where you left off" hidden>
+            <div class="home-section-head">
+              <h3 class="card-title" style="margin-bottom: 0;">Continue where you left off</h3>
             </div>
-            <div class="stat-card">
-              <div class="stat-label">Generated Documents</div>
-              <div id="metric-documents" class="stat-value tabular-nums">0</div>
-              <div class="stat-note"><a href="/documents.html">Open library &rarr;</a></div>
-            </div>
-            <div class="stat-card">
-              <div class="stat-label">Tracked Applications</div>
-              <div id="metric-applications" class="stat-value tabular-nums">0</div>
-              <div class="stat-note"><a href="/applications.html">Open tracker &rarr;</a></div>
-            </div>
-            <div class="stat-card">
-              <div class="stat-label">Uploaded CVs</div>
-              <div id="metric-cvs" class="stat-value tabular-nums">0</div>
-              <div class="stat-note"><a href="/cv-upload.html">Manage CVs &rarr;</a></div>
-            </div>
+            <div id="continue-application-body"></div>
           </section>
 
-          <div class="dashboard-grid-2">
-            <section class="card">
-              <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: var(--space-4);">
-                <h3 class="card-title" style="margin-bottom: 0;">Application Status Summary</h3>
-                <a href="/applications.html" class="btn btn-secondary btn-sm">Tracker</a>
-              </div>
-              <div id="status-summary-grid" class="detail-list"></div>
-            </section>
-
-            <section class="card">
-              <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: var(--space-4);">
-                <h3 class="card-title" style="margin-bottom: 0;">Upcoming Interviews</h3>
-                <a href="/interview-prep.html" class="btn btn-secondary btn-sm">Prepare</a>
-              </div>
-              <div id="upcoming-interviews-list" class="record-list"></div>
-            </section>
-          </div>
-
-          <div class="dashboard-grid-2">
-            <section class="card">
-              <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: var(--space-4);">
-                <h3 class="card-title" style="margin-bottom: 0;">Recent Applications</h3>
-                <a href="/applications.html" class="btn btn-secondary btn-sm">View All</a>
-              </div>
-              <div id="recent-applications-list" class="record-list"></div>
-            </section>
-
-            <section class="card">
-              <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: var(--space-4);">
-                <h3 class="card-title" style="margin-bottom: 0;">Recent Workspace Activity</h3>
-                <a href="/documents.html" class="btn btn-secondary btn-sm">Documents</a>
-              </div>
-              <div id="recent-activity-list" class="record-list"></div>
-            </section>
-          </div>
+          <section class="card" aria-label="Recent applications">
+            <div class="home-section-head">
+              <h3 class="card-title" style="margin-bottom: 0;">Recent applications</h3>
+              <a href="/applications.html" class="btn btn-secondary btn-sm">View All</a>
+            </div>
+            <div id="recent-applications-list" class="record-list"></div>
+          </section>
         </main>
       </div>
     </div>

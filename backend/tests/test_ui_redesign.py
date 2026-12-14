@@ -112,8 +112,12 @@ class TestUiRedesign(unittest.TestCase):
         self.assertIn("Parsing CV with AI...", cv_js)
 
     def test_dashboard_and_workspace_skeletons_and_slow_request_feedback(self) -> None:
+        dashboard_html = _read("dashboard.html")
+        self.assertIn("+ New Application", dashboard_html)
+        self.assertIn("Continue where you left off", dashboard_html)
+        self.assertIn("What would you like to work on today?", dashboard_html)
+
         dashboard_js = _read("js/dashboard.js")
-        self.assertIn("renderMetricSkeleton", dashboard_js)
         self.assertIn("renderSkeletonList", dashboard_js)
         self.assertIn("onSlowRequest", dashboard_js)
         self.assertIn("aria-busy", dashboard_js)

@@ -29,13 +29,23 @@ document.addEventListener('DOMContentLoaded', async () => {
   let selectedSession = null;
 
   async function loadJobs() {
+    const query = new URLSearchParams(window.location.search);
+    let preselected = query.get('job') || '';
+    const appId = query.get('app') || '';
+
+    if (!preselected && appId) {
+      const appRes = await authApiRequest(session, `/api/applications/${appId}`, { method: 'GET' });
+      if (appRes.success && appRes.data && appRes.data.item && appRes.data.item.job_opportunity_id) {
+        preselected = appRes.data.item.job_opportunity_id;
+      }
+    }
+
     const res = await authApiRequest(session, '/api/jobs', { method: 'GET' });
     clearContainer(jobSelect);
     const items = res.success && res.data ? res.data.items || [] : [];
-    const preselected = new URLSearchParams(window.location.search).get('job') || '';
 
     if (items.length === 0) {
-      jobSelect.appendChild(el('option', { value: '', textContent: 'No saved opportunities found — add one in Job Analyser first' }));
+      jobSelect.appendChild(el('option', { value: '', textContent: 'No saved opportunities found — start an application first' }));
       genBtn.disabled = true;
       return;
     }
@@ -49,6 +59,17 @@ document.addEventListener('DOMContentLoaded', async () => {
       if (job.id === preselected) opt.selected = true;
       jobSelect.appendChild(opt);
     });
+
+    if (appId && genForm && genForm.parentElement) {
+      const backLink = el('div', { style: 'margin-top: 0.75rem;' }, [
+        el('a', {
+          href: `/application-studio.html?app=${encodeURIComponent(appId)}&stage=6`,
+          className: 'btn btn-secondary btn-sm',
+          textContent: 'Back to Application Workspace',
+        }),
+      ]);
+      genForm.parentElement.appendChild(backLink);
+    }
   }
 
   async function loadSessions(selectId = null) {

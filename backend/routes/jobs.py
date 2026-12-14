@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import date, datetime, timezone
 import json
 from typing import Any
 
@@ -10,14 +11,41 @@ from pydantic import BaseModel, Field
 
 from services.gemini_diagnostics import MalformedAIResponseError, parse_structured_json
 from services.gemini_service import GeminiService
-from services.profile_service import get_full_profile, handle_supabase_error, record_notification
+from services.profile_service import (
+    execute_write_with_optional_columns,
+    get_full_profile,
+    handle_supabase_error,
+    record_notification,
+)
 from services.supabase_service import get_user_client
 from services.usage_service import enforce_daily_ai_quota, record_usage
 from utils.auth import require_auth
-from utils.errors import NotFoundError, ServiceUnavailableError, ValidationError, success_response
-from utils.validators import is_valid_uuid
+from utils.errors import AppError, NotFoundError, RateLimitError, ServiceUnavailableError, ValidationError, success_response
+from utils.validators import is_valid_uuid, sanitize_external_url
 
 jobs_bp = Blueprint("jobs", __name__, url_prefix="/api/jobs")
+JOB_OPTIONAL_COLS = ("job_url", "application_deadline")
+
+
+def _parse_job_url(raw: Any) -> str | None:
+    val = str(raw or "").strip()
+    if not val:
+        return None
+    cleaned = sanitize_external_url(val, max_length=1000)
+    if not cleaned:
+        raise ValidationError("Job URL must be a valid http:// or https:// web address.")
+    return cleaned
+
+
+def _parse_job_deadline(raw: Any) -> str | None:
+    val = str(raw or "").strip()
+    if not val:
+        return None
+    try:
+        date.fromisoformat(val)
+        return val
+    except ValueError as exc:
+        raise ValidationError("Application deadline must use YYYY-MM-DD format.") from exc
 
 
 class JobAnalysisSchema(BaseModel):
@@ -171,8 +199,19 @@ def create_job():
             if str(q).strip()
         ][:20],
     }
+    job_url = _parse_job_url(payload.get("job_url"))
+    if job_url is not None:
+        row["job_url"] = job_url
+    deadline = _parse_job_deadline(payload.get("application_deadline"))
+    if deadline is not None:
+        row["application_deadline"] = deadline
+
     try:
-        res = get_user_client().table("job_opportunities").insert(row).execute()
+        res = execute_write_with_optional_columns(
+            lambda p: get_user_client().table("job_opportunities").insert(p).execute(),
+            row,
+            optional_cols=JOB_OPTIONAL_COLS,
+        )
     except Exception as exc:  # noqa: BLE001
         handle_supabase_error(exc)
 
@@ -236,10 +275,18 @@ def job_detail(job_id: str):
         updates["screening_questions"] = [
             str(q).strip()[:500] for q in payload["screening_questions"] if str(q).strip()
         ][:20]
+    if "job_url" in payload:
+        updates["job_url"] = _parse_job_url(payload.get("job_url"))
+    if "application_deadline" in payload:
+        updates["application_deadline"] = _parse_job_deadline(payload.get("application_deadline"))
 
     try:
         if updates:
-            res = client.table("job_opportunities").update(updates).eq("id", job_id).eq("user_id", user_id).execute()
+            res = execute_write_with_optional_columns(
+                lambda p: client.table("job_opportunities").update(p).eq("id", job_id).eq("user_id", user_id).execute(),
+                updates,
+                optional_cols=JOB_OPTIONAL_COLS,
+            )
             if not res.data:
                 raise NotFoundError("Job opportunity not found.")
 
@@ -478,8 +525,30 @@ def analyze_job():
     user_id = g.current_user.user_id
     client = get_user_client()
     job_id = str(payload.get("job_id") or "").strip()
+    application_id = str(payload.get("application_id") or "").strip() or None
+    include_compatibility = bool(payload.get("include_compatibility"))
 
+    if application_id and not is_valid_uuid(application_id):
+        raise ValidationError("Invalid application_id.")
+
+    parsed_url = _parse_job_url(payload.get("job_url")) if "job_url" in payload else None
+    parsed_deadline = _parse_job_deadline(payload.get("application_deadline")) if "application_deadline" in payload else None
+
+    app_row = None
     try:
+        if application_id:
+            app_res = (
+                client.table("applications")
+                .select("*")
+                .eq("id", application_id)
+                .eq("user_id", user_id)
+                .limit(1)
+                .execute()
+            )
+            if not app_res.data:
+                raise NotFoundError("Application record not found.")
+            app_row = app_res.data[0]
+
         if job_id:
             if not is_valid_uuid(job_id):
                 raise ValidationError("Invalid job_id.")
@@ -488,22 +557,56 @@ def analyze_job():
                 raise NotFoundError("Job opportunity not found.")
             job_row = job_res.data[0]
             jd_text = str(payload.get("original_job_description") or job_row["original_job_description"]).strip()
+            if len(jd_text) < 20:
+                raise ValidationError("Please paste a full job description (at least 20 characters).")
+            opp_edits: dict[str, Any] = {}
+            if "company_name" in payload:
+                opp_edits["company_name"] = str(payload.get("company_name") or "").strip()[:160] or None
+            if "job_title" in payload:
+                opp_edits["job_title"] = str(payload.get("job_title") or "").strip()[:160] or None
+            if "original_job_description" in payload:
+                opp_edits["original_job_description"] = jd_text[:30000]
+            if "additional_instructions" in payload:
+                opp_edits["additional_instructions"] = str(payload.get("additional_instructions") or "").strip()[:3000] or None
+            if "screening_questions" in payload and isinstance(payload.get("screening_questions"), list):
+                opp_edits["screening_questions"] = [
+                    str(q).strip()[:500] for q in payload["screening_questions"] if str(q).strip()
+                ][:20]
+            if "job_url" in payload:
+                opp_edits["job_url"] = parsed_url
+            if "application_deadline" in payload:
+                opp_edits["application_deadline"] = parsed_deadline
+            if opp_edits:
+                updated_opp = execute_write_with_optional_columns(
+                    lambda p: client.table("job_opportunities").update(p).eq("id", job_id).eq("user_id", user_id).execute(),
+                    opp_edits,
+                    optional_cols=JOB_OPTIONAL_COLS,
+                )
+                if updated_opp.data:
+                    job_row = updated_opp.data[0]
         else:
             jd_text = str(payload.get("original_job_description") or "").strip()
             if len(jd_text) < 20:
                 raise ValidationError("Please paste a full job description (at least 20 characters).")
-            inserted = client.table("job_opportunities").insert(
-                {
-                    "user_id": user_id,
-                    "company_name": str(payload.get("company_name") or "").strip()[:160] or None,
-                    "job_title": str(payload.get("job_title") or "").strip()[:160] or None,
-                    "original_job_description": jd_text[:30000],
-                    "additional_instructions": str(payload.get("additional_instructions") or "").strip()[:3000] or None,
-                    "screening_questions": [
-                        str(q).strip()[:500] for q in (payload.get("screening_questions") or []) if str(q).strip()
-                    ][:20],
-                }
-            ).execute()
+            insert_row: dict[str, Any] = {
+                "user_id": user_id,
+                "company_name": str(payload.get("company_name") or "").strip()[:160] or None,
+                "job_title": str(payload.get("job_title") or "").strip()[:160] or None,
+                "original_job_description": jd_text[:30000],
+                "additional_instructions": str(payload.get("additional_instructions") or "").strip()[:3000] or None,
+                "screening_questions": [
+                    str(q).strip()[:500] for q in (payload.get("screening_questions") or []) if str(q).strip()
+                ][:20],
+            }
+            if parsed_url is not None:
+                insert_row["job_url"] = parsed_url
+            if parsed_deadline is not None:
+                insert_row["application_deadline"] = parsed_deadline
+            inserted = execute_write_with_optional_columns(
+                lambda p: client.table("job_opportunities").insert(p).execute(),
+                insert_row,
+                optional_cols=JOB_OPTIONAL_COLS,
+            )
             job_row = (inserted.data or [{}])[0]
     except Exception as exc:  # noqa: BLE001
         handle_supabase_error(exc)
@@ -515,8 +618,56 @@ def analyze_job():
         jd_text=jd_text,
     )
 
+    compat = None
+    compat_warning = None
+    if include_compatibility:
+        try:
+            analysis_row, compat = run_compatibility_for_opportunity(
+                client=client,
+                user_id=user_id,
+                job_row=job_row,
+                analysis_row=analysis_row,
+            )
+        except AppError as exc:
+            compat_warning = exc.message
+
+    updated_app = None
+    if app_row is not None and job_row.get("id"):
+        existing_done = app_row.get("completed_stages") or [1]
+        merged_done = sorted({int(x) for x in [*existing_done, 1, 2] if str(x).isdigit() and 1 <= int(x) <= 6})
+        current_stage = int(app_row.get("workflow_stage") or 1)
+        app_updates: dict[str, Any] = {
+            "job_opportunity_id": job_row["id"],
+            "company_name": (job_row.get("company_name") or app_row.get("company_name") or "Target Company")[:160],
+            "job_title": (job_row.get("job_title") or app_row.get("job_title") or "Target Role")[:160],
+            "workflow_stage": max(current_stage, 3),
+            "completed_stages": merged_done,
+            "last_workflow_step_at": datetime.now(timezone.utc).isoformat(),
+        }
+        if "job_url" in payload or job_row.get("job_url"):
+            app_updates["job_url"] = parsed_url if "job_url" in payload else job_row.get("job_url")
+        if "application_deadline" in payload or job_row.get("application_deadline"):
+            app_updates["application_deadline"] = (
+                parsed_deadline if "application_deadline" in payload else job_row.get("application_deadline")
+            )
+        try:
+            res_app = execute_write_with_optional_columns(
+                lambda p: client.table("applications").update(p).eq("id", application_id).eq("user_id", user_id).execute(),
+                app_updates,
+                optional_cols=("job_url", "application_deadline", "workflow_stage", "completed_stages", "last_workflow_step_at"),
+            )
+            updated_app = (res_app.data or [app_row])[0]
+        except Exception:  # noqa: BLE001
+            updated_app = app_row
+
     return success_response(
-        data={"job": job_row, "analysis": analysis_row},
+        data={
+            "job": job_row,
+            "analysis": analysis_row,
+            "compatibility": compat,
+            "compatibility_warning": compat_warning,
+            "application": updated_app,
+        },
         message="Job description analysed successfully.",
     )
 

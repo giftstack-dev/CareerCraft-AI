@@ -23,12 +23,22 @@ dashboard_bp = Blueprint("dashboard", __name__)
 APPLICATION_STATUSES = [
     "Saved",
     "Preparing",
+    "Ready to Apply",
     "Applied",
     "Interview",
     "Assessment",
     "Offer Received",
     "Not Selected",
 ]
+
+_STAGE_LABELS = {
+    1: "Career Profile",
+    2: "Job Details",
+    3: "Job Analysis",
+    4: "Document Generation",
+    5: "Review & Approval",
+    6: "Download & Track",
+}
 
 
 def _http_get_json(url: str, headers: dict[str, str] | None = None, timeout: int = 8) -> tuple[int, Any]:
@@ -215,10 +225,44 @@ def health_connectivity():
     )
 
 
+def _select_dashboard_applications(client, user_id: str) -> list[dict[str, Any]]:
+    """Query applications including migration 006 workflow fields with fallback if column is not yet added."""
+    full_cols = (
+        "id, job_opportunity_id, company_name, job_title, status, "
+        "application_date, interview_date, follow_up_date, "
+        "workflow_stage, completed_stages, job_url, application_deadline, last_workflow_step_at, updated_at"
+    )
+    base_cols = (
+        "id, job_opportunity_id, company_name, job_title, status, "
+        "application_date, interview_date, follow_up_date, updated_at"
+    )
+    try:
+        res = (
+            client.table("applications")
+            .select(full_cols)
+            .eq("user_id", user_id)
+            .order("updated_at", desc=True)
+            .execute()
+        )
+        return res.data or []
+    except Exception as exc:  # noqa: BLE001
+        lower = str(exc).lower()
+        if "pgrst204" in lower or "workflow_stage" in lower or "column" in lower:
+            res = (
+                client.table("applications")
+                .select(base_cols)
+                .eq("user_id", user_id)
+                .order("updated_at", desc=True)
+                .execute()
+            )
+            return res.data or []
+        raise
+
+
 @dashboard_bp.get("/api/dashboard")
 @require_auth(require_verified_email=True)
 def get_dashboard():
-    """Aggregate real authenticated user metrics, status summaries, and activity."""
+    """Aggregate authenticated user workspace home state, incomplete draft, and recent applications."""
     user_id = g.current_user.user_id
     full_profile = get_full_profile(user_id)
     client = get_user_client()
@@ -238,13 +282,7 @@ def get_dashboard():
             .order("updated_at", desc=True)
             .execute()
         )
-        apps_res = (
-            client.table("applications")
-            .select("id, company_name, job_title, status, application_date, interview_date, follow_up_date, updated_at")
-            .eq("user_id", user_id)
-            .order("updated_at", desc=True)
-            .execute()
-        )
+        apps = _select_dashboard_applications(client, user_id)
         cvs_res = (
             client.table("uploaded_cvs")
             .select("id, original_filename, parsing_status, confirmation_status, created_at")
@@ -265,25 +303,35 @@ def get_dashboard():
 
     jobs = jobs_res.data or []
     docs = docs_res.data or []
-    apps = apps_res.data or []
     cvs = cvs_res.data or []
     notifications = notif_res.data or []
 
     status_counts = {status: 0 for status in APPLICATION_STATUSES}
     upcoming_interviews = []
+    incomplete_application = None
     now_iso = datetime.now(timezone.utc).isoformat()
 
     for app_item in apps:
         st = app_item.get("status")
         if st in status_counts:
             status_counts[st] += 1
+
+        stage_num = int(app_item.get("workflow_stage") or 1)
+        if incomplete_application is None and (
+            st in ("Saved", "Preparing", "Ready to Apply")
+            or (stage_num < 6 and st not in ("Applied", "Interview", "Assessment", "Offer Received", "Not Selected"))
+        ):
+            copy = dict(app_item)
+            copy["workflow_stage"] = max(1, min(6, stage_num))
+            copy["stage_label"] = _STAGE_LABELS.get(copy["workflow_stage"], "In Progress")
+            incomplete_application = copy
+
         interview_dt = app_item.get("interview_date")
         if interview_dt and str(interview_dt) >= now_iso:
             upcoming_interviews.append(app_item)
 
     upcoming_interviews.sort(key=lambda item: str(item.get("interview_date") or ""))
 
-    # Build chronological recent activity from real persisted events
     activity: list[dict[str, str]] = []
     for n in notifications:
         activity.append(
@@ -332,8 +380,9 @@ def get_dashboard():
                 "recorded_applications": len(apps),
                 "uploaded_cvs": len(cvs),
             },
+            "incomplete_application": incomplete_application,
             "application_status_summary": status_counts,
-            "recent_applications": apps[:5],
+            "recent_applications": apps[:6],
             "upcoming_interviews": upcoming_interviews[:5],
             "recent_documents": docs[:4],
             "recent_activity": activity[:8],

@@ -5,7 +5,9 @@
  */
 
 const DEFAULT_RENDER_BACKEND_URL = 'https://careercraft-ai-backend-1gec.onrender.com';
-const initial = window.__CAREERCRAFT_CONFIG__ || {};
+const PUBLIC_CONFIG_CACHE_KEY = 'cc_public_config_v1';
+const PUBLIC_CONFIG_TTL_MS = 6 * 60 * 60 * 1000; // 6 hours
+const initial = (typeof window !== 'undefined' && window.__CAREERCRAFT_CONFIG__) || {};
 
 function isLocalHostname(hostname) {
   return hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '[::1]';
@@ -32,22 +34,72 @@ function resolveInitialApiBaseUrl() {
   return DEFAULT_RENDER_BACKEND_URL;
 }
 
+function isValidPublicValue(val) {
+  const s = String(val || '').trim();
+  return Boolean(s && !s.startsWith('your_') && !s.startsWith('replace_'));
+}
+
+function readCachedPublicConfig() {
+  try {
+    if (typeof sessionStorage === 'undefined') return null;
+    const raw = sessionStorage.getItem(PUBLIC_CONFIG_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object') return null;
+    if (parsed.savedAt && Date.now() - Number(parsed.savedAt) > PUBLIC_CONFIG_TTL_MS) {
+      sessionStorage.removeItem(PUBLIC_CONFIG_CACHE_KEY);
+      return null;
+    }
+    if (isValidPublicValue(parsed.supabaseUrl) && isValidPublicValue(parsed.supabasePublishableKey)) {
+      return {
+        supabaseUrl: String(parsed.supabaseUrl).trim(),
+        supabasePublishableKey: String(parsed.supabasePublishableKey).trim(),
+      };
+    }
+  } catch {
+    // Ignore storage access errors in restricted contexts
+  }
+  return null;
+}
+
+function writeCachedPublicConfig(supabaseUrl, supabasePublishableKey) {
+  try {
+    if (typeof sessionStorage === 'undefined') return;
+    if (!isValidPublicValue(supabaseUrl) || !isValidPublicValue(supabasePublishableKey)) return;
+    sessionStorage.setItem(
+      PUBLIC_CONFIG_CACHE_KEY,
+      JSON.stringify({
+        supabaseUrl: String(supabaseUrl).trim(),
+        supabasePublishableKey: String(supabasePublishableKey).trim(),
+        savedAt: Date.now(),
+      })
+    );
+  } catch {
+    // Ignore storage quota/security errors
+  }
+}
+
+const initialUrl = isValidPublicValue(initial.supabaseUrl) ? String(initial.supabaseUrl).trim() : '';
+const initialKey = isValidPublicValue(initial.supabasePublishableKey)
+  ? String(initial.supabasePublishableKey).trim()
+  : '';
+const cachedPublic = !initialUrl || !initialKey ? readCachedPublicConfig() : null;
+
+if (initialUrl && initialKey) {
+  writeCachedPublicConfig(initialUrl, initialKey);
+}
+
 export const APP_CONFIG = {
   appName: 'CareerCraft AI',
   apiBaseUrl: resolveInitialApiBaseUrl(),
-  supabaseUrl: String(initial.supabaseUrl || '').trim(),
-  supabasePublishableKey: String(initial.supabasePublishableKey || '').trim(),
+  supabaseUrl: initialUrl || (cachedPublic ? cachedPublic.supabaseUrl : ''),
+  supabasePublishableKey: initialKey || (cachedPublic ? cachedPublic.supabasePublishableKey : ''),
 };
 
 let inFlightConfigPromise = null;
 
 export function isSupabasePublicConfigured() {
-  return Boolean(
-    APP_CONFIG.supabaseUrl &&
-      !APP_CONFIG.supabaseUrl.startsWith('your_') &&
-      APP_CONFIG.supabasePublishableKey &&
-      !APP_CONFIG.supabasePublishableKey.startsWith('your_')
-  );
+  return isValidPublicValue(APP_CONFIG.supabaseUrl) && isValidPublicValue(APP_CONFIG.supabasePublishableKey);
 }
 
 function makeAbortError(message = 'Configuration loading cancelled.') {
@@ -105,13 +157,16 @@ async function fetchPublicConfigFromEndpoint(endpointUrl, timeoutMs = 25000, ext
     }
     const json = await resp.json();
     if (json && json.success === true && json.data) {
-      if (json.data.supabaseUrl) {
+      if (isValidPublicValue(json.data.supabaseUrl)) {
         APP_CONFIG.supabaseUrl = String(json.data.supabaseUrl).trim();
       }
-      if (json.data.supabasePublishableKey) {
+      if (isValidPublicValue(json.data.supabasePublishableKey)) {
         APP_CONFIG.supabasePublishableKey = String(json.data.supabasePublishableKey).trim();
       }
-      return isSupabasePublicConfigured();
+      if (isSupabasePublicConfigured()) {
+        writeCachedPublicConfig(APP_CONFIG.supabaseUrl, APP_CONFIG.supabasePublishableKey);
+        return true;
+      }
     }
     return false;
   } catch (err) {
@@ -154,7 +209,7 @@ function raceWithSignal(promise, signal) {
 
 /**
  * Ensures public runtime configuration is loaded.
- * Uses build-injected /runtime-config.js first (instant, zero cold-start wait),
+ * Uses build-injected /runtime-config.js or sessionStorage cache first (0ms),
  * then falls back to Flask GET /api/auth/config with >60s Render cold-start tolerance.
  */
 export async function loadRuntimeConfig(options = {}) {
@@ -214,7 +269,6 @@ export async function loadRuntimeConfig(options = {}) {
   } finally {
     if (slowTimer) clearTimeout(slowTimer);
     if (signal && signal.aborted) {
-      // Ensure caller sees cancellation even if in-flight promise settled later
       await sleepWithSignal(0, signal);
     }
   }

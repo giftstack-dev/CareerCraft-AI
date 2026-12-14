@@ -2,13 +2,15 @@
  * CareerCraft AI — Real Supabase Authentication Workflows
  * Handles Google OAuth, email/password registration, email verification,
  * resend verification, login, forgot password, and password reset with
- * rate-limit cooldown handling.
+ * synchronous listener registration, instant profile resolution, and rate-limit cooldowns.
  */
 
 import {
+  clearCachedWorkspaceProfile,
+  fastResolveVerifiedProfile,
   getSupabaseClient,
   isUserEmailVerified,
-  syncUserProfile,
+  recordAuthTiming,
 } from './supabase-client.js';
 import { clearAlert, isValidEmail, setFieldError, showAlert } from './utils.js';
 
@@ -70,13 +72,13 @@ async function getSupabaseWithFeedback(alertBox, buttonEl = null, slowMessage = 
         buttonEl.dataset.originalText = buttonEl.textContent || '';
       }
       if (buttonEl) {
-        buttonEl.textContent = 'Waking backend service...';
+        buttonEl.textContent = 'Connecting to authentication...';
       }
       if (alertBox) {
         showAlert(
           alertBox,
           slowMessage ||
-            'Waking up the CareerCraft AI backend service on free hosting (this can take up to 50–60 seconds after inactivity)...',
+            'Connecting to authentication configuration on free hosting (this can take up to 50–60 seconds if sleeping)...',
           'info'
         );
       }
@@ -208,7 +210,8 @@ function redirectAfterVerifiedAuth(profile, alertBox, nextUrl = '') {
    -------------------------------------------------------------------------- */
 function initGoogleOAuthButton(alertBox, params) {
   const googleBtn = document.getElementById('google-oauth-btn');
-  if (!googleBtn) return;
+  if (!googleBtn || googleBtn.dataset.bound === '1') return;
+  googleBtn.dataset.bound = '1';
 
   const originalHtml = googleBtn.innerHTML;
   let redirecting = false;
@@ -267,6 +270,7 @@ async function initAuthCallbackPage() {
   const section = document.getElementById('auth-callback-section');
   if (!section) return;
 
+  const startedAt = typeof performance !== 'undefined' ? performance.now() : Date.now();
   const spinner = document.getElementById('oauth-spinner');
   const heading = document.getElementById('oauth-status-heading');
   const copy = document.getElementById('oauth-status-copy');
@@ -307,7 +311,7 @@ async function initAuthCallbackPage() {
   const supabase = await getSupabaseWithFeedback(
     alertBox,
     null,
-    'Waking up the CareerCraft AI backend service on free hosting (this can take up to 50–60 seconds after inactivity)...'
+    'Loading authentication configuration...'
   );
   if (!supabase) {
     showCallbackError('Configuration unavailable', getMissingConfigMessage());
@@ -319,6 +323,7 @@ async function initAuthCallbackPage() {
     let session = sessionData && sessionData.session;
 
     if (!session && code) {
+      if (copy) copy.textContent = 'Completing Google sign-in...';
       const { data: exchangeData, error: exchangeErr } = await supabase.auth.exchangeCodeForSession(code);
       if (exchangeErr) {
         window.history.replaceState({}, document.title, window.location.pathname);
@@ -331,7 +336,6 @@ async function initAuthCallbackPage() {
       session = exchangeData && exchangeData.session;
     }
 
-    // Wait briefly for Supabase client URL/hash session detection if not yet resolved
     if (!session) {
       session = await new Promise((resolve) => {
         let settled = false;
@@ -342,7 +346,10 @@ async function initAuthCallbackPage() {
         };
         const timer = setTimeout(() => finish(null), 2500);
         const { data: listener } = supabase.auth.onAuthStateChange((event, nextSession) => {
-          if (nextSession && (event === 'SIGNED_IN' || event === 'INITIAL_SESSION' || event === 'TOKEN_REFRESHED')) {
+          if (
+            nextSession &&
+            (event === 'SIGNED_IN' || event === 'INITIAL_SESSION' || event === 'TOKEN_REFRESHED')
+          ) {
             clearTimeout(timer);
             if (listener && listener.subscription) listener.subscription.unsubscribe();
             finish(nextSession);
@@ -351,7 +358,6 @@ async function initAuthCallbackPage() {
       });
     }
 
-    // Remove OAuth code/fragment from browser history
     if (window.location.search || window.location.hash) {
       window.history.replaceState({}, document.title, window.location.pathname);
     }
@@ -364,15 +370,19 @@ async function initAuthCallbackPage() {
       return;
     }
 
-    const { data: userData, error: userErr } = await supabase.auth.getUser();
-    const user = (userData && userData.user) || session.user;
-    if (userErr || !user) {
-      await supabase.auth.signOut().catch(() => {});
-      showCallbackError(
-        'Account verification failed',
-        'Unable to confirm your identity with Supabase Auth. Please sign in again.'
-      );
-      return;
+    let user = session.user;
+    if (!user || !isUserEmailVerified(user)) {
+      const { data: userData, error: userErr } = await supabase.auth.getUser();
+      user = (userData && userData.user) || user;
+      if (userErr || !user) {
+        clearCachedWorkspaceProfile();
+        await supabase.auth.signOut().catch(() => {});
+        showCallbackError(
+          'Account verification failed',
+          'Unable to confirm your identity with Supabase Auth. Please sign in again.'
+        );
+        return;
+      }
     }
 
     if (!isUserEmailVerified(user)) {
@@ -382,13 +392,12 @@ async function initAuthCallbackPage() {
     }
 
     if (heading) heading.textContent = 'Preparing your workspace';
-    if (copy) copy.textContent = 'Initializing your career profile and checking onboarding status...';
+    if (copy) copy.textContent = 'Loading your workspace...';
 
-    const profile = await syncUserProfile(session, user, {
+    const profile = await fastResolveVerifiedProfile(session, user, {
       onSlowLoad: () => {
         if (copy) {
-          copy.textContent =
-            'Waking up the backend service on free hosting (this can take up to 50–60 seconds)...';
+          copy.textContent = 'Synchronizing your profile...';
         }
       },
     });
@@ -413,14 +422,16 @@ async function initAuthCallbackPage() {
       return;
     }
 
+    recordAuthTiming(
+      'oauth_callback_ms',
+      (typeof performance !== 'undefined' ? performance.now() : Date.now()) - startedAt
+    );
+
     const storedNext = sessionStorage.getItem(OAUTH_NEXT_KEY);
     sessionStorage.removeItem(OAUTH_NEXT_KEY);
     redirectAfterVerifiedAuth(profile, alertBox, storedNext || '');
   } catch (err) {
-    showCallbackError(
-      'Sign-in error',
-      formatAuthErrorMessage(err, 'oauth')
-    );
+    showCallbackError('Sign-in error', formatAuthErrorMessage(err, 'oauth'));
   }
 }
 
@@ -429,7 +440,8 @@ async function initAuthCallbackPage() {
    -------------------------------------------------------------------------- */
 function initRegisterPage() {
   const form = document.getElementById('register-form');
-  if (!form) return;
+  if (!form || form.dataset.bound === '1') return;
+  form.dataset.bound = '1';
 
   const alertBox = document.getElementById('auth-alert');
   const submitBtn = document.getElementById('register-submit');
@@ -438,7 +450,7 @@ function initRegisterPage() {
 
   initGoogleOAuthButton(alertBox, params);
 
-  // Pre-warm public Supabase config in background while user completes form
+  // Pre-warm Supabase client non-blockingly
   getSupabaseClient().catch(() => {});
 
   form.addEventListener('submit', async (event) => {
@@ -495,7 +507,7 @@ function initRegisterPage() {
 
     submitting = true;
     submitBtn.disabled = true;
-    submitBtn.textContent = 'Creating Account...';
+    submitBtn.textContent = 'Creating account...';
 
     try {
       const supabase = await getSupabaseWithFeedback(alertBox, submitBtn);
@@ -523,7 +535,6 @@ function initRegisterPage() {
         return;
       }
 
-      // Supabase returns empty identities array when email already exists and confirmation is enabled
       if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
         showAlert(
           alertBox,
@@ -535,17 +546,9 @@ function initRegisterPage() {
 
       sessionStorage.setItem(PENDING_EMAIL_KEY, email);
 
-      // If Supabase returned an already-confirmed active session
       if (data.session && isUserEmailVerified(data.user)) {
-        const profile = await syncUserProfile(data.session, data.user, {
-          onSlowLoad: () => {
-            showAlert(
-              alertBox,
-              'Account verified! Initializing your workspace while the backend finishes waking up...',
-              'info'
-            );
-          },
-        });
+        submitBtn.textContent = 'Loading your workspace...';
+        const profile = await fastResolveVerifiedProfile(data.session, data.user);
         redirectAfterVerifiedAuth(profile, alertBox);
         return;
       }
@@ -568,7 +571,7 @@ function initRegisterPage() {
 /* --------------------------------------------------------------------------
    2. Email Verification & Resend (verify-email.html)
    -------------------------------------------------------------------------- */
-async function initVerifyEmailPage() {
+function initVerifyEmailPage() {
   const container = document.getElementById('verify-email-section');
   if (!container) return;
 
@@ -592,143 +595,13 @@ async function initVerifyEmailPage() {
     activePrefix: 'Resend available in',
   });
 
-  const supabase = await getSupabaseWithFeedback(alertBox, null);
-  if (!supabase) {
-    showAlert(alertBox, getMissingConfigMessage(), 'error');
-    return;
-  }
-
-  const queryParams = new URLSearchParams(window.location.search);
-  const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ''));
-
-  const linkError =
-    queryParams.get('error_description') ||
-    hashParams.get('error_description') ||
-    queryParams.get('error') ||
-    hashParams.get('error');
-
-  if (linkError) {
-    showAlert(
-      alertBox,
-      'Your verification link is invalid or has expired. Enter your email below to request a new link.',
-      'error'
-    );
-  } else if (queryParams.get('sent') === '1') {
-    showAlert(
-      alertBox,
-      pendingEmail
-        ? `A verification email has been sent to ${pendingEmail}. Click the link in your inbox to activate your account.`
-        : 'A verification email has been sent to your inbox. Click the link in the email to activate your account.',
-      'info'
-    );
-    if (!cooldown.isActive()) {
-      cooldown.start(DEFAULT_EMAIL_COOLDOWN_SEC);
-    }
-  }
-
-  // Complete token_hash or PKCE code verification if present in URL
-  const tokenHash = queryParams.get('token_hash');
-  const type = queryParams.get('type') || 'signup';
-  const code = queryParams.get('code');
-
-  try {
-    if (tokenHash) {
-      statusHeading.textContent = 'Verifying your email...';
-      const { error } = await supabase.auth.verifyOtp({ token_hash: tokenHash, type });
-      if (error) {
-        showAlert(
-          alertBox,
-          'This verification link has expired or is invalid. Please request a fresh verification email below.',
-          'error'
-        );
-        statusHeading.textContent = 'Verify your email address';
-      }
-    }
-
-    let { data: sessionData } = await supabase.auth.getSession();
-    let session = sessionData && sessionData.session;
-
-    if (!session && code) {
-      statusHeading.textContent = 'Verifying your email...';
-      const { data: exchangeData, error } = await supabase.auth.exchangeCodeForSession(code);
-      if (error) {
-        showAlert(
-          alertBox,
-          'This verification link has expired or was already used. Request a new link or try signing in.',
-          'error'
-        );
-        statusHeading.textContent = 'Verify your email address';
-      } else if (exchangeData && exchangeData.session) {
-        session = exchangeData.session;
-      }
-    }
-
-    if (session) {
-      const { data: userData } = await supabase.auth.getUser();
-      const user = userData && userData.user;
-      if (user && isUserEmailVerified(user)) {
-        sessionStorage.removeItem(PENDING_EMAIL_KEY);
-        sessionStorage.removeItem(RESEND_COOLDOWN_UNTIL_KEY);
-        statusHeading.textContent = 'Email verified';
-        statusCopy.textContent = 'Initializing your career profile and checking onboarding status...';
-        const profile = await syncUserProfile(session, user, {
-          onSlowLoad: () => {
-            statusCopy.textContent =
-              'Waking up the backend service on free hosting (this can take up to 50–60 seconds)...';
-          },
-        });
-        if (profile && profile.errorStatus) {
-          if (profile.errorStatus === 403 && profile.errorCode === 'email_not_verified') {
-            statusHeading.textContent = 'Email verification pending';
-            statusCopy.textContent =
-              'Your email address has not finished confirming yet. Request a fresh verification link below if needed.';
-            showAlert(alertBox, profile.message, 'error');
-            return;
-          }
-
-          statusHeading.textContent =
-            profile.errorCode === 'schema_not_initialized'
-              ? 'Database setup required'
-              : profile.errorStatus === 401
-                ? 'Session verification issue'
-                : 'Profile initialization issue';
-          statusCopy.textContent =
-            'Your email is verified, but we could not finish preparing your workspace profile yet.';
-          showAlert(
-            alertBox,
-            profile.message ||
-              'Your email is verified, but we could not initialize your profile in Supabase. Please retry or sign in again.',
-            'error'
-          );
-
-          if (!document.getElementById('retry-profile-setup-btn') && resendForm) {
-            const retryBtn = document.createElement('button');
-            retryBtn.id = 'retry-profile-setup-btn';
-            retryBtn.type = 'button';
-            retryBtn.className = 'btn btn-primary btn-full';
-            retryBtn.style.marginBottom = 'var(--space-4)';
-            retryBtn.textContent = 'Retry Workspace Setup';
-            retryBtn.addEventListener('click', () => window.location.reload());
-            resendForm.parentNode.insertBefore(retryBtn, resendForm);
-            resendForm.hidden = true;
-          }
-          return;
-        }
-        showAlert(alertBox, 'Your email address has been verified. Redirecting...', 'success');
-        setTimeout(() => {
-          redirectAfterVerifiedAuth(profile, alertBox);
-        }, 500);
-        return;
-      }
-    }
-  } catch (err) {
-    showAlert(alertBox, formatAuthErrorMessage(err, 'verification'), 'error');
-  }
-
-  if (resendForm) {
+  // Attach resend handler synchronously so clicking never bypasses JS handling
+  if (resendForm && resendForm.dataset.bound !== '1') {
+    resendForm.dataset.bound = '1';
+    let resending = false;
     resendForm.addEventListener('submit', async (event) => {
       event.preventDefault();
-      if (cooldown.isActive()) return;
+      if (resending || cooldown.isActive()) return;
       clearAlert(alertBox);
       setFieldError(resendEmailInput, resendErr, '');
 
@@ -738,10 +611,16 @@ async function initVerifyEmailPage() {
         return;
       }
 
+      resending = true;
       resendBtn.disabled = true;
       resendBtn.textContent = 'Sending...';
 
       try {
+        const supabase = await getSupabaseWithFeedback(alertBox, resendBtn);
+        if (!supabase) {
+          showAlert(alertBox, getMissingConfigMessage(), 'error');
+          return;
+        }
         const { error } = await supabase.auth.resend({
           type: 'signup',
           email,
@@ -772,17 +651,147 @@ async function initVerifyEmailPage() {
         showAlert(alertBox, 'Network error while resending verification email.', 'error');
         resendBtn.disabled = false;
         resendBtn.textContent = 'Resend Verification Email';
+      } finally {
+        resending = false;
       }
     });
   }
+
+  // Run verification link completion in background once UI/form is bound
+  (async () => {
+    const supabase = await getSupabaseWithFeedback(alertBox, null);
+    if (!supabase) {
+      showAlert(alertBox, getMissingConfigMessage(), 'error');
+      return;
+    }
+
+    const queryParams = new URLSearchParams(window.location.search);
+    const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ''));
+
+    const linkError =
+      queryParams.get('error_description') ||
+      hashParams.get('error_description') ||
+      queryParams.get('error') ||
+      hashParams.get('error');
+
+    if (linkError) {
+      showAlert(
+        alertBox,
+        'Your verification link is invalid or has expired. Enter your email below to request a new link.',
+        'error'
+      );
+    } else if (queryParams.get('sent') === '1') {
+      showAlert(
+        alertBox,
+        pendingEmail
+          ? `A verification email has been sent to ${pendingEmail}. Click the link in your inbox to activate your account.`
+          : 'A verification email has been sent to your inbox. Click the link in the email to activate your account.',
+        'info'
+      );
+      if (!cooldown.isActive()) {
+        cooldown.start(DEFAULT_EMAIL_COOLDOWN_SEC);
+      }
+    }
+
+    const tokenHash = queryParams.get('token_hash');
+    const type = queryParams.get('type') || 'signup';
+    const code = queryParams.get('code');
+
+    try {
+      if (tokenHash) {
+        statusHeading.textContent = 'Verifying your email...';
+        const { error } = await supabase.auth.verifyOtp({ token_hash: tokenHash, type });
+        if (error) {
+          showAlert(
+            alertBox,
+            'This verification link has expired or is invalid. Please request a fresh verification email below.',
+            'error'
+          );
+          statusHeading.textContent = 'Verify your email address';
+        }
+      }
+
+      let { data: sessionData } = await supabase.auth.getSession();
+      let session = sessionData && sessionData.session;
+
+      if (!session && code) {
+        statusHeading.textContent = 'Verifying your email...';
+        const { data: exchangeData, error } = await supabase.auth.exchangeCodeForSession(code);
+        if (error) {
+          showAlert(
+            alertBox,
+            'This verification link has expired or was already used. Request a new link or try signing in.',
+            'error'
+          );
+          statusHeading.textContent = 'Verify your email address';
+        } else if (exchangeData && exchangeData.session) {
+          session = exchangeData.session;
+        }
+      }
+
+      if (session) {
+        const { data: userData } = await supabase.auth.getUser();
+        const user = (userData && userData.user) || session.user;
+        if (user && isUserEmailVerified(user)) {
+          sessionStorage.removeItem(PENDING_EMAIL_KEY);
+          sessionStorage.removeItem(RESEND_COOLDOWN_UNTIL_KEY);
+          statusHeading.textContent = 'Email verified';
+          statusCopy.textContent = 'Loading your workspace...';
+          const profile = await fastResolveVerifiedProfile(session, user);
+          if (profile && profile.errorStatus) {
+            if (profile.errorStatus === 403 && profile.errorCode === 'email_not_verified') {
+              statusHeading.textContent = 'Email verification pending';
+              statusCopy.textContent =
+                'Your email address has not finished confirming yet. Request a fresh verification link below if needed.';
+              showAlert(alertBox, profile.message, 'error');
+              return;
+            }
+
+            statusHeading.textContent =
+              profile.errorCode === 'schema_not_initialized'
+                ? 'Database setup required'
+                : profile.errorStatus === 401
+                  ? 'Session verification issue'
+                  : 'Profile initialization issue';
+            statusCopy.textContent =
+              'Your email is verified, but we could not finish preparing your workspace profile yet.';
+            showAlert(
+              alertBox,
+              profile.message ||
+                'Your email is verified, but we could not initialize your profile in Supabase. Please retry or sign in again.',
+              'error'
+            );
+
+            if (!document.getElementById('retry-profile-setup-btn') && resendForm) {
+              const retryBtn = document.createElement('button');
+              retryBtn.id = 'retry-profile-setup-btn';
+              retryBtn.type = 'button';
+              retryBtn.className = 'btn btn-primary btn-full';
+              retryBtn.style.marginBottom = 'var(--space-4)';
+              retryBtn.textContent = 'Retry Workspace Setup';
+              retryBtn.addEventListener('click', () => window.location.reload());
+              resendForm.parentNode.insertBefore(retryBtn, resendForm);
+              resendForm.hidden = true;
+            }
+            return;
+          }
+          showAlert(alertBox, 'Your email address has been verified. Redirecting...', 'success');
+          redirectAfterVerifiedAuth(profile, alertBox);
+        }
+      }
+    } catch (err) {
+      showAlert(alertBox, formatAuthErrorMessage(err, 'verification'), 'error');
+    }
+  })();
 }
 
 /* --------------------------------------------------------------------------
    3. Login (login.html)
    -------------------------------------------------------------------------- */
-async function initLoginPage() {
+function initLoginPage() {
   const form = document.getElementById('login-form');
-  if (!form) return;
+  if (!form || form.dataset.bound === '1') return;
+  form.dataset.bound = '1';
 
   const alertBox = document.getElementById('auth-alert');
   const submitBtn = document.getElementById('login-submit');
@@ -798,33 +807,9 @@ async function initLoginPage() {
     showAlert(alertBox, 'Your session expired. Please sign in again.', 'info');
   }
 
-  const supabase = await getSupabaseWithFeedback(alertBox, null);
-  if (supabase) {
-    const { data: sessionData } = await supabase.auth.getSession();
-    if (sessionData && sessionData.session) {
-      const { data: userData } = await supabase.auth.getUser().catch(() => ({ data: null }));
-      const verifiedUser = userData && userData.user;
-      if (verifiedUser && isUserEmailVerified(verifiedUser)) {
-        const profile = await syncUserProfile(sessionData.session, verifiedUser, {
-          onSlowLoad: () => {
-            showAlert(
-              alertBox,
-              'Waking up the backend service on free hosting to restore your session (up to 50–60s)...',
-              'info'
-            );
-          },
-        });
-        if (profile && !profile.errorStatus) {
-          const nextUrl = params.get('next');
-          redirectAfterVerifiedAuth(profile, alertBox, nextUrl || '');
-          return;
-        }
-      }
-    }
-  }
-
   let submitting = false;
 
+  // Bind submit listener synchronously so early clicks are never lost or bypassed
   form.addEventListener('submit', async (event) => {
     event.preventDefault();
     if (submitting) return;
@@ -853,9 +838,10 @@ async function initLoginPage() {
 
     if (!valid) return;
 
+    const loginStartedAt = typeof performance !== 'undefined' ? performance.now() : Date.now();
     submitting = true;
     submitBtn.disabled = true;
-    submitBtn.textContent = 'Signing In...';
+    submitBtn.textContent = 'Signing you in.';
 
     try {
       const client = await getSupabaseWithFeedback(alertBox, submitBtn);
@@ -875,9 +861,7 @@ async function initLoginPage() {
             'Your email address has not been verified yet. Redirecting to the email verification page...',
             'error'
           );
-          setTimeout(() => {
-            window.location.href = '/verify-email.html';
-          }, 1200);
+          window.location.href = '/verify-email.html';
           return;
         }
         if (isRateLimitError(error)) {
@@ -892,28 +876,26 @@ async function initLoginPage() {
         return;
       }
 
-      const { data: userData } = await client.auth.getUser();
-      const verifiedUser = (userData && userData.user) || data.user;
+      let verifiedUser = data.user;
+      if (data.session && (!verifiedUser || !isUserEmailVerified(verifiedUser))) {
+        const { data: userData } = await client.auth.getUser().catch(() => ({ data: null }));
+        if (userData && userData.user) {
+          verifiedUser = userData.user;
+        }
+      }
+
       if (!data.session || !verifiedUser || !isUserEmailVerified(verifiedUser)) {
+        clearCachedWorkspaceProfile();
         sessionStorage.setItem(PENDING_EMAIL_KEY, email);
-        await client.auth.signOut();
+        await client.auth.signOut().catch(() => {});
         showAlert(alertBox, 'Please verify your email address before signing in.', 'error');
-        setTimeout(() => {
-          window.location.href = '/verify-email.html';
-        }, 1200);
+        window.location.href = '/verify-email.html';
         return;
       }
 
-      const profile = await syncUserProfile(data.session, verifiedUser, {
-        onSlowLoad: () => {
-          submitBtn.textContent = 'Waking backend...';
-          showAlert(
-            alertBox,
-            'Signed in! Waking up the CareerCraft AI backend service on free hosting (this can take up to 50–60 seconds)...',
-            'info'
-          );
-        },
-      });
+      submitBtn.textContent = 'Loading your workspace.';
+      const profile = await fastResolveVerifiedProfile(data.session, verifiedUser);
+
       if (profile && profile.errorStatus === 403 && profile.errorCode === 'email_not_verified') {
         sessionStorage.setItem(PENDING_EMAIL_KEY, email);
         window.location.replace('/verify-email.html');
@@ -922,11 +904,17 @@ async function initLoginPage() {
       if (profile && profile.errorStatus) {
         showAlert(
           alertBox,
-          profile.message || 'Sign-in succeeded, but we could not initialize or load your database profile. Please retry.',
+          profile.message ||
+            'Sign-in succeeded, but we could not initialize or load your database profile. Please retry.',
           'error'
         );
         return;
       }
+
+      recordAuthTiming(
+        'login_submit_ms',
+        (typeof performance !== 'undefined' ? performance.now() : Date.now()) - loginStartedAt
+      );
 
       const nextUrl = params.get('next');
       redirectAfterVerifiedAuth(profile, alertBox, nextUrl || '');
@@ -938,6 +926,32 @@ async function initLoginPage() {
       submitBtn.textContent = 'Sign In';
     }
   });
+
+  // Restore an existing verified session asynchronously without delaying form readiness
+  (async () => {
+    try {
+      const supabase = await getSupabaseClient();
+      if (!supabase || submitting) return;
+      const { data: sessionData } = await supabase.auth.getSession();
+      const session = sessionData && sessionData.session;
+      if (!session || submitting) return;
+
+      let verifiedUser = session.user;
+      if (!verifiedUser || !isUserEmailVerified(verifiedUser)) {
+        const { data: userData } = await supabase.auth.getUser().catch(() => ({ data: null }));
+        verifiedUser = userData && userData.user;
+      }
+      if (!verifiedUser || !isUserEmailVerified(verifiedUser) || submitting) return;
+
+      const profile = await fastResolveVerifiedProfile(session, verifiedUser);
+      if (!submitting && profile && !profile.errorStatus) {
+        const nextUrl = params.get('next');
+        redirectAfterVerifiedAuth(profile, alertBox, nextUrl || '');
+      }
+    } catch {
+      // Allow manual login cleanly
+    }
+  })();
 }
 
 /* --------------------------------------------------------------------------
@@ -945,7 +959,8 @@ async function initLoginPage() {
    -------------------------------------------------------------------------- */
 function initForgotPasswordPage() {
   const form = document.getElementById('forgot-password-form');
-  if (!form) return;
+  if (!form || form.dataset.bound === '1') return;
+  form.dataset.bound = '1';
 
   const alertBox = document.getElementById('auth-alert');
   const submitBtn = form.querySelector('button[type="submit"]');
@@ -1025,75 +1040,19 @@ function initForgotPasswordPage() {
 /* --------------------------------------------------------------------------
    5. Password Reset (reset-password.html)
    -------------------------------------------------------------------------- */
-async function initResetPasswordPage() {
+function initResetPasswordPage() {
   const form = document.getElementById('reset-password-form');
-  if (!form) return;
+  if (!form || form.dataset.bound === '1') return;
+  form.dataset.bound = '1';
 
   const alertBox = document.getElementById('reset-alert');
   const submitBtn = document.getElementById('reset-submit');
-  const supabase = await getSupabaseWithFeedback(alertBox, null);
-
-  if (!supabase) {
-    showAlert(alertBox, getMissingConfigMessage(), 'error');
-    submitBtn.disabled = true;
-    return;
-  }
-
-  const queryParams = new URLSearchParams(window.location.search);
-  const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ''));
-  const linkError =
-    queryParams.get('error_description') ||
-    hashParams.get('error_description') ||
-    queryParams.get('error') ||
-    hashParams.get('error');
-
-  if (linkError) {
-    showAlert(
-      alertBox,
-      'Your password reset link is invalid or has expired. Request a new recovery link.',
-      'error'
-    );
-    submitBtn.disabled = true;
-    return;
-  }
-
-  const tokenHash = queryParams.get('token_hash');
-  const code = queryParams.get('code');
-
-  if (tokenHash) {
-    const { error } = await supabase.auth.verifyOtp({ token_hash: tokenHash, type: 'recovery' });
-    if (error) {
-      showAlert(alertBox, 'This password reset link has expired or is invalid.', 'error');
-      submitBtn.disabled = true;
-      return;
-    }
-  }
-
-  let { data: sessionData } = await supabase.auth.getSession();
-  if ((!sessionData || !sessionData.session) && code) {
-    const { data: exchangeData, error } = await supabase.auth.exchangeCodeForSession(code);
-    if (error) {
-      showAlert(alertBox, 'This password reset link has expired or was already used.', 'error');
-      submitBtn.disabled = true;
-      return;
-    }
-    sessionData = exchangeData;
-  }
-
-  if (!sessionData || !sessionData.session) {
-    showAlert(
-      alertBox,
-      'No active password recovery session was found. Please open the link from your recovery email or request a new one.',
-      'error'
-    );
-    submitBtn.disabled = true;
-    return;
-  }
-
+  let sessionReady = false;
   let submitting = false;
+
   form.addEventListener('submit', async (event) => {
     event.preventDefault();
-    if (submitting) return;
+    if (submitting || !sessionReady) return;
     clearAlert(alertBox);
 
     const passInput = document.getElementById('new-password');
@@ -1123,12 +1082,18 @@ async function initResetPasswordPage() {
     submitBtn.textContent = 'Updating Password...';
 
     try {
+      const supabase = await getSupabaseClient();
+      if (!supabase) {
+        showAlert(alertBox, getMissingConfigMessage(), 'error');
+        return;
+      }
       const { error } = await supabase.auth.updateUser({ password: newPassword });
       if (error) {
         showAlert(alertBox, error.message || 'Unable to update password.', 'error');
         return;
       }
 
+      clearCachedWorkspaceProfile();
       sessionStorage.removeItem(RESET_COOLDOWN_UNTIL_KEY);
       await supabase.auth.signOut();
       window.location.replace('/login.html?reset=success');
@@ -1140,6 +1105,69 @@ async function initResetPasswordPage() {
       submitBtn.textContent = 'Update Password';
     }
   });
+
+  (async () => {
+    const supabase = await getSupabaseWithFeedback(alertBox, null);
+    if (!supabase) {
+      showAlert(alertBox, getMissingConfigMessage(), 'error');
+      submitBtn.disabled = true;
+      return;
+    }
+
+    const queryParams = new URLSearchParams(window.location.search);
+    const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ''));
+    const linkError =
+      queryParams.get('error_description') ||
+      hashParams.get('error_description') ||
+      queryParams.get('error') ||
+      hashParams.get('error');
+
+    if (linkError) {
+      showAlert(
+        alertBox,
+        'Your password reset link is invalid or has expired. Request a new recovery link.',
+        'error'
+      );
+      submitBtn.disabled = true;
+      return;
+    }
+
+    const tokenHash = queryParams.get('token_hash');
+    const code = queryParams.get('code');
+
+    if (tokenHash) {
+      const { error } = await supabase.auth.verifyOtp({ token_hash: tokenHash, type: 'recovery' });
+      if (error) {
+        showAlert(alertBox, 'This password reset link has expired or is invalid.', 'error');
+        submitBtn.disabled = true;
+        return;
+      }
+    }
+
+    let { data: sessionData } = await supabase.auth.getSession();
+    if ((!sessionData || !sessionData.session) && code) {
+      const { data: exchangeData, error } = await supabase.auth.exchangeCodeForSession(code);
+      if (error) {
+        showAlert(alertBox, 'This password reset link has expired or was already used.', 'error');
+        submitBtn.disabled = true;
+        return;
+      }
+      sessionData = exchangeData;
+    }
+
+    if (!sessionData || !sessionData.session) {
+      showAlert(
+        alertBox,
+        'No active password recovery session was found. Please open the link from your recovery email or request a new one.',
+        'error'
+      );
+      submitBtn.disabled = true;
+      return;
+    }
+
+    sessionReady = true;
+    submitBtn.disabled = false;
+  })();
 }
 
 document.addEventListener('DOMContentLoaded', () => {

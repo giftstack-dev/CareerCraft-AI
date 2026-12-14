@@ -1,13 +1,18 @@
 /**
- * CareerCraft AI — Protected Route Guard, Cold-Start Recovery & Loading Gate
- * Guards all protected pages: never renders protected UI before verified auth,
- * tolerates >60s Render free-tier wakes with progressive feedback and cancellation,
- * and always clears the loading gate upon completion or failure.
+ * CareerCraft AI — Protected Route Guard, Fast Workspace Reveal & Cold-Start Recovery
+ * Guards all protected pages cleanly without blocking verified users behind backend cold starts:
+ * - Resolves local Supabase session & verified email status immediately
+ * - Reveals cached verified workspace in milliseconds while validating session & syncing in background
+ * - On cache miss, validates auth user + resolves profile directly via RLS (~150-300ms)
  */
 
 import {
+  clearCachedWorkspaceProfile,
+  fastResolveVerifiedProfile,
+  getCachedWorkspaceProfile,
   getSupabaseClient,
   isUserEmailVerified,
+  recordAuthTiming,
   signOutAndRedirect,
   syncUserProfile,
 } from './supabase-client.js';
@@ -113,12 +118,39 @@ function renderGateError(loadingGate, title, message, showSignIn = true) {
   loadingGate.appendChild(card);
 }
 
+function subscribeAuthEvents(supabase) {
+  if (authListenerAttached) return;
+  authListenerAttached = true;
+  supabase.auth.onAuthStateChange((event) => {
+    if (event === 'SIGNED_OUT') {
+      clearCachedWorkspaceProfile();
+      window.location.replace('/login.html?logged_out=1');
+    }
+  });
+}
+
+function revealWorkspace(loadingGate, appShell, user, profile) {
+  initWorkspaceShell({ user, profile });
+  if (loadingGate) {
+    loadingGate.hidden = true;
+    loadingGate.remove();
+  }
+  if (appShell) {
+    appShell.hidden = false;
+  }
+  window.scrollTo({ top: 0, behavior: 'auto' });
+}
+
 export async function enforceProtectedRoute() {
+  const startedAt = typeof performance !== 'undefined' ? performance.now() : Date.now();
   const loadingGate = document.getElementById('auth-loading-gate');
   const appShell = document.getElementById('protected-app-shell');
 
   if (appShell) appShell.hidden = true;
-  if (loadingGate) loadingGate.hidden = false;
+  if (loadingGate) {
+    loadingGate.hidden = false;
+    updateGateStatus(loadingGate, 'Checking your session...');
+  }
 
   const gateController = new AbortController();
   attachGateCancelControl(loadingGate, gateController);
@@ -144,19 +176,69 @@ export async function enforceProtectedRoute() {
 
     const { data: sessionData, error: sessionError } = await withTimeout(
       supabase.auth.getSession(),
-      20000,
+      15000,
       'Checking your local session timed out.',
       gateController.signal
     );
     const session = sessionData && sessionData.session;
 
     if (sessionError || !session) {
+      clearCachedWorkspaceProfile();
       const nextPath = encodeURIComponent(window.location.pathname + window.location.search);
       window.location.replace(`/login.html?next=${nextPath}`);
       return null;
     }
 
-    // Verify user state directly against Supabase Auth server
+    const sessionUser = session.user;
+    const cachedProfile = sessionUser ? getCachedWorkspaceProfile(sessionUser.id) : null;
+
+    // Fast path for verified returning/navigating users with warm session profile cache
+    if (sessionUser && isUserEmailVerified(sessionUser) && cachedProfile) {
+      subscribeAuthEvents(supabase);
+      revealWorkspace(loadingGate, appShell, sessionUser, cachedProfile);
+      recordAuthTiming(
+        'route_guard_fast_ms',
+        (typeof performance !== 'undefined' ? performance.now() : Date.now()) - startedAt
+      );
+
+      // Revalidate session + backend profile silently in background without blocking UX
+      Promise.resolve()
+        .then(async () => {
+          const { data: userData, error: userErr } = await supabase.auth.getUser();
+          const liveUser = userData && userData.user;
+          if (userErr || !liveUser) {
+            clearCachedWorkspaceProfile();
+            await supabase.auth.signOut().catch(() => {});
+            window.location.replace('/session-expired.html');
+            return;
+          }
+          if (!isUserEmailVerified(liveUser)) {
+            clearCachedWorkspaceProfile();
+            sessionStorage.setItem('cc_pending_verification_email', liveUser.email || '');
+            window.location.replace('/verify-email.html');
+            return;
+          }
+          const synced = await syncUserProfile(session, liveUser, { timeoutMs: 65000 });
+          if (synced && synced.errorStatus === 401) {
+            clearCachedWorkspaceProfile();
+            await supabase.auth.signOut().catch(() => {});
+            window.location.replace('/session-expired.html');
+            return;
+          }
+          if (synced && synced.errorStatus === 403 && synced.errorCode === 'email_not_verified') {
+            clearCachedWorkspaceProfile();
+            sessionStorage.setItem('cc_pending_verification_email', liveUser.email || '');
+            window.location.replace('/verify-email.html');
+          }
+        })
+        .catch(() => {});
+
+      return { supabase, session, user: sessionUser, profile: cachedProfile };
+    }
+
+    updateGateStatus(loadingGate, 'Loading your workspace...');
+
+    // Verify user state directly against Supabase Auth server + resolve profile in parallel via RLS
     const { data: userData, error: userError } = await withTimeout(
       supabase.auth.getUser(),
       20000,
@@ -166,27 +248,26 @@ export async function enforceProtectedRoute() {
     const user = userData && userData.user;
 
     if (userError || !user) {
+      clearCachedWorkspaceProfile();
       await supabase.auth.signOut().catch(() => {});
       window.location.replace('/session-expired.html');
       return null;
     }
 
     if (!isUserEmailVerified(user)) {
+      clearCachedWorkspaceProfile();
       sessionStorage.setItem('cc_pending_verification_email', user.email || '');
       window.location.replace('/verify-email.html');
       return null;
     }
 
-    updateGateStatus(loadingGate, 'Synchronizing your verified CareerCraft AI workspace...');
-
     const profile = await withTimeout(
-      syncUserProfile(session, user, {
+      fastResolveVerifiedProfile(session, user, {
         signal: gateController.signal,
         onSlowLoad: onSlowWake,
-        timeoutMs: 70000,
       }),
       72000,
-      'Verifying your profile with the backend service timed out (free hosting cold start may still be waking up). Please retry.',
+      'Loading your workspace profile timed out. Please retry.',
       gateController.signal
     );
 
@@ -200,12 +281,14 @@ export async function enforceProtectedRoute() {
     }
 
     if (profile && profile.errorStatus === 401) {
+      clearCachedWorkspaceProfile();
       await supabase.auth.signOut().catch(() => {});
       window.location.replace('/session-expired.html');
       return null;
     }
 
     if (profile && profile.errorStatus === 403 && profile.errorCode === 'email_not_verified') {
+      clearCachedWorkspaceProfile();
       sessionStorage.setItem('cc_pending_verification_email', user.email || '');
       window.location.replace('/verify-email.html');
       return null;
@@ -226,33 +309,17 @@ export async function enforceProtectedRoute() {
         loadingGate,
         errorTitle,
         profile.message ||
-          'We verified your identity, but could not load your workspace profile from the backend service.'
+          'We verified your identity, but could not load your workspace profile.'
       );
       return null;
     }
 
-    // Subscribe to auth state changes once per page load
-    if (!authListenerAttached) {
-      authListenerAttached = true;
-      supabase.auth.onAuthStateChange((event) => {
-        if (event === 'SIGNED_OUT') {
-          window.location.replace('/login.html?logged_out=1');
-        }
-      });
-    }
-
-    // Render consistent 10-item sidebar + mobile drawer + logout handlers
-    initWorkspaceShell({ user, profile });
-
-    // Remove loading gate and reveal protected workspace from top of viewport
-    if (loadingGate) {
-      loadingGate.hidden = true;
-      loadingGate.remove();
-    }
-    if (appShell) {
-      appShell.hidden = false;
-    }
-    window.scrollTo({ top: 0, behavior: 'auto' });
+    subscribeAuthEvents(supabase);
+    revealWorkspace(loadingGate, appShell, user, profile);
+    recordAuthTiming(
+      'route_guard_cold_ms',
+      (typeof performance !== 'undefined' ? performance.now() : Date.now()) - startedAt
+    );
 
     return { supabase, session, user, profile };
   } catch (err) {

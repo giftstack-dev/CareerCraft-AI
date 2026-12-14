@@ -185,7 +185,7 @@ export function statusBadgeClass(status) {
   if (s === 'approved' || s === 'offer received' || s === 'confirmed' || s === 'parsed' || s === 'completed') {
     return 'status-badge status-badge-success';
   }
-  if (s === 'interview' || s === 'assessment' || s === 'reviewed' || s === 'preparing' || s === 'applied') {
+  if (s === 'ready to apply' || s === 'interview' || s === 'assessment' || s === 'reviewed' || s === 'preparing' || s === 'applied') {
     return 'status-badge status-badge-info';
   }
   if (s === 'pending_review' || s === 'partially_confirmed' || s === 'extracting' || s === 'draft') {
@@ -375,3 +375,87 @@ export function createLinkEditorGroup({
   };
 }
 
+function renderDocLinksRow(linksArray) {
+  const cleaned = normalizeRecordLinks(linksArray);
+  if (!cleaned.length) return null;
+  const row = el('div', { className: 'doc-preview-entry-links' });
+  cleaned.forEach((lnk) => {
+    row.appendChild(createSafeExternalLink(lnk.label || lnk.url, lnk.url, 'doc-preview-link'));
+  });
+  return row;
+}
+
+export function buildDocumentPreviewSheet(doc, content, tpl = 'classic_professional') {
+  const sheet = el('div', { className: `doc-preview-sheet tpl-${tpl}` });
+  const header = (content && content.header) || {};
+  sheet.appendChild(el('h2', { textContent: header.full_name || doc.document_title || 'Application Document' }));
+
+  const contactNodes = [];
+  if (header.headline) contactNodes.push(el('span', { textContent: header.headline }));
+  if (header.email) contactNodes.push(createSafeMailtoLink(header.email, 'doc-preview-link'));
+  if (header.phone) contactNodes.push(el('span', { textContent: header.phone }));
+  if (header.location) contactNodes.push(el('span', { textContent: header.location }));
+
+  const headerLinks = normalizeRecordLinks(header.links || [], header.portfolio_url || '', 'Portfolio');
+  headerLinks.forEach((lnk) => {
+    contactNodes.push(createSafeExternalLink(lnk.label || lnk.url, lnk.url, 'doc-preview-link'));
+  });
+
+  if (contactNodes.length) {
+    const contactLine = el('div', { className: 'doc-preview-contact-line' });
+    contactNodes.forEach((node, idx) => {
+      if (idx > 0) contactLine.appendChild(el('span', { textContent: '|', 'aria-hidden': 'true' }));
+      contactLine.appendChild(node);
+    });
+    sheet.appendChild(contactLine);
+  }
+
+  if (content && content.summary) {
+    sheet.appendChild(
+      el('div', { className: 'doc-preview-section' }, [
+        el('h3', { textContent: 'Professional Summary' }),
+        el('p', { style: 'white-space: pre-line;', textContent: content.summary }),
+      ])
+    );
+  }
+
+  ((content && content.sections) || []).forEach((sec) => {
+    const secNode = el('div', { className: 'doc-preview-section' }, [
+      sec.heading ? el('h3', { textContent: sec.heading }) : null,
+    ]);
+    if (sec.body) secNode.appendChild(el('p', { style: 'white-space: pre-line;', textContent: sec.body }));
+    const secLinksRow = renderDocLinksRow(sec.links || []);
+    if (secLinksRow) secNode.appendChild(secLinksRow);
+
+    (sec.entries || []).forEach((entry) => {
+      const titleLine = [entry.title, entry.meta].filter(Boolean).join(' — ');
+      if (titleLine) secNode.appendChild(el('p', { style: 'font-weight: 600; margin-top: 0.5rem;', textContent: titleLine }));
+      const entryLinksRow = renderDocLinksRow(entry.links || []);
+      if (entryLinksRow) secNode.appendChild(entryLinksRow);
+      if (entry.description) secNode.appendChild(el('p', { style: 'white-space: pre-line;', textContent: entry.description }));
+      if (entry.bullets && entry.bullets.length) {
+        secNode.appendChild(
+          el('ul', { className: 'doc-preview-bullets' }, entry.bullets.map((b) => el('li', { textContent: b })))
+        );
+      }
+    });
+    if (sec.bullets && sec.bullets.length) {
+      secNode.appendChild(
+        el('ul', { className: 'doc-preview-bullets' }, sec.bullets.map((b) => el('li', { textContent: b })))
+      );
+    }
+    sheet.appendChild(secNode);
+  });
+
+  ((content && content.paragraphs) || []).forEach((p) => {
+    if (String(p || '').trim()) {
+      sheet.appendChild(el('p', { style: 'margin-top: 0.65rem; white-space: pre-line;', textContent: p }));
+    }
+  });
+
+  if (content && content.closing) {
+    sheet.appendChild(el('p', { style: 'margin-top: 1rem; white-space: pre-line;', textContent: content.closing }));
+  }
+
+  return sheet;
+}

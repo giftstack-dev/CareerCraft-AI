@@ -79,6 +79,14 @@
   .form-row-3 {
     grid-template-columns: 1fr;
   }
+
+  .workflow-stepper {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .studio-preview-col {
+    position: static;
+  }
 }
 
 @media (max-width: 768px) {
@@ -112,7 +120,8 @@
   .features-grid,
   .workflow-grid,
   .split-grid,
-  .preview-pane-grid {
+  .preview-pane-grid,
+  .home-quick-actions {
     grid-template-columns: 1fr;
   }
 
@@ -125,6 +134,10 @@
 
 @media (max-width: 640px) {
   .stepper-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .workflow-stepper {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
@@ -187,6 +200,10 @@
     white-space: normal;
   }
 
+  .btn:not(.btn-sm) {
+    min-height: 44px;
+  }
+
   .auth-card {
     padding: var(--space-5);
   }
@@ -228,7 +245,8 @@
     height: 24px;
   }
 
-  .stepper-list {
+  .stepper-list,
+  .workflow-stepper {
     grid-template-columns: 1fr;
   }
 }
