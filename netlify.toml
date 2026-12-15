@@ -4,425 +4,158 @@
   command = "npm run build"
   publish = "dist"
 
-# 1. Backend API proxy (must run before frontend redirects/rewrites)
+# Canonical routing strategy:
+# Vite builds clean routes as physical directories (e.g. dist/login/index.html,
+# dist/applications/new/index.html) and Netlify Pretty URLs handles extensionless -> trailing-slash
+# and /index.html normalization natively without conflicting manual rules.
+[build.processing.html]
+  pretty_urls = true
+
+# 1. Backend API proxy (must run before frontend redirects)
 [[redirects]]
   from = "/api/*"
   to = "https://careercraft-ai-backend-1gec.onrender.com/api/:splat"
   status = 200
   force = true
 
-# 2. Legacy .html and old-slug 301 redirects (force = true overrides static *.html files, preserves query strings)
-[[redirects]]
-  from = "/index.html"
-  to = "/"
-  status = 301
-  force = true
-
+# 2. Temporary 302 redirects for legacy .html URLs and old route slugs (no force = true;
+#    old *.html files are not emitted in dist/, preventing any collision or redirect loop).
 [[redirects]]
   from = "/features.html"
-  to = "/features"
-  status = 301
-  force = true
+  to = "/features/"
+  status = 302
 
 [[redirects]]
   from = "/how-it-works.html"
-  to = "/how-it-works"
-  status = 301
-  force = true
+  to = "/how-it-works/"
+  status = 302
 
 [[redirects]]
   from = "/about.html"
-  to = "/about"
-  status = 301
-  force = true
+  to = "/about/"
+  status = 302
 
 [[redirects]]
   from = "/free-access.html"
-  to = "/free-access"
-  status = 301
-  force = true
+  to = "/free-access/"
+  status = 302
 
 [[redirects]]
   from = "/privacy.html"
-  to = "/privacy"
-  status = 301
-  force = true
+  to = "/privacy/"
+  status = 302
 
 [[redirects]]
   from = "/terms.html"
-  to = "/terms"
-  status = 301
-  force = true
+  to = "/terms/"
+  status = 302
 
 [[redirects]]
   from = "/login.html"
-  to = "/login"
-  status = 301
-  force = true
+  to = "/login/"
+  status = 302
 
 [[redirects]]
   from = "/register.html"
-  to = "/register"
-  status = 301
-  force = true
+  to = "/register/"
+  status = 302
 
 [[redirects]]
   from = "/forgot-password.html"
-  to = "/forgot-password"
-  status = 301
-  force = true
+  to = "/forgot-password/"
+  status = 302
 
 [[redirects]]
   from = "/reset-password.html"
-  to = "/reset-password"
-  status = 301
-  force = true
+  to = "/reset-password/"
+  status = 302
 
 [[redirects]]
   from = "/verify-email.html"
-  to = "/verify-email"
-  status = 301
-  force = true
+  to = "/verify-email/"
+  status = 302
 
 [[redirects]]
   from = "/auth-callback.html"
-  to = "/auth-callback"
-  status = 301
-  force = true
+  to = "/auth-callback/"
+  status = 302
 
 [[redirects]]
   from = "/session-expired.html"
-  to = "/session-expired"
-  status = 301
-  force = true
+  to = "/session-expired/"
+  status = 302
 
 [[redirects]]
   from = "/access-denied.html"
-  to = "/access-denied"
-  status = 301
-  force = true
+  to = "/access-denied/"
+  status = 302
 
 [[redirects]]
   from = "/dashboard.html"
-  to = "/dashboard"
-  status = 301
-  force = true
+  to = "/dashboard/"
+  status = 302
 
 [[redirects]]
   from = "/applications.html"
-  to = "/applications"
-  status = 301
-  force = true
+  to = "/applications/"
+  status = 302
 
 [[redirects]]
   from = "/application-studio.html"
-  to = "/applications/new"
-  status = 301
-  force = true
+  to = "/applications/new/"
+  status = 302
 
 [[redirects]]
   from = "/application-studio"
-  to = "/applications/new"
-  status = 301
-  force = true
+  to = "/applications/new/"
+  status = 302
 
 [[redirects]]
   from = "/job-analyzer.html"
-  to = "/job-analyzer"
-  status = 301
-  force = true
+  to = "/job-analyzer/"
+  status = 302
 
 [[redirects]]
   from = "/profile.html"
-  to = "/profile"
-  status = 301
-  force = true
+  to = "/profile/"
+  status = 302
 
 [[redirects]]
   from = "/cv-upload.html"
-  to = "/my-cvs"
-  status = 301
-  force = true
+  to = "/my-cvs/"
+  status = 302
 
 [[redirects]]
   from = "/cv-upload"
-  to = "/my-cvs"
-  status = 301
-  force = true
+  to = "/my-cvs/"
+  status = 302
 
 [[redirects]]
   from = "/documents.html"
-  to = "/documents"
-  status = 301
-  force = true
+  to = "/documents/"
+  status = 302
 
 [[redirects]]
   from = "/interview-prep.html"
-  to = "/interviews"
-  status = 301
-  force = true
+  to = "/interviews/"
+  status = 302
 
 [[redirects]]
   from = "/interview-prep"
-  to = "/interviews"
-  status = 301
-  force = true
+  to = "/interviews/"
+  status = 302
 
 [[redirects]]
   from = "/onboarding.html"
-  to = "/onboarding"
-  status = 301
-  force = true
+  to = "/onboarding/"
+  status = 302
 
 [[redirects]]
   from = "/settings.html"
-  to = "/settings"
-  status = 301
-  force = true
+  to = "/settings/"
+  status = 302
 
-# 3. Trailing-slash normalization on clean routes
-[[redirects]]
-  from = "/features/"
-  to = "/features"
-  status = 301
-
-[[redirects]]
-  from = "/how-it-works/"
-  to = "/how-it-works"
-  status = 301
-
-[[redirects]]
-  from = "/about/"
-  to = "/about"
-  status = 301
-
-[[redirects]]
-  from = "/free-access/"
-  to = "/free-access"
-  status = 301
-
-[[redirects]]
-  from = "/privacy/"
-  to = "/privacy"
-  status = 301
-
-[[redirects]]
-  from = "/terms/"
-  to = "/terms"
-  status = 301
-
-[[redirects]]
-  from = "/login/"
-  to = "/login"
-  status = 301
-
-[[redirects]]
-  from = "/register/"
-  to = "/register"
-  status = 301
-
-[[redirects]]
-  from = "/forgot-password/"
-  to = "/forgot-password"
-  status = 301
-
-[[redirects]]
-  from = "/reset-password/"
-  to = "/reset-password"
-  status = 301
-
-[[redirects]]
-  from = "/verify-email/"
-  to = "/verify-email"
-  status = 301
-
-[[redirects]]
-  from = "/auth-callback/"
-  to = "/auth-callback"
-  status = 301
-
-[[redirects]]
-  from = "/session-expired/"
-  to = "/session-expired"
-  status = 301
-
-[[redirects]]
-  from = "/access-denied/"
-  to = "/access-denied"
-  status = 301
-
-[[redirects]]
-  from = "/dashboard/"
-  to = "/dashboard"
-  status = 301
-
-[[redirects]]
-  from = "/applications/"
-  to = "/applications"
-  status = 301
-
-[[redirects]]
-  from = "/applications/new/"
-  to = "/applications/new"
-  status = 301
-
-[[redirects]]
-  from = "/job-analyzer/"
-  to = "/job-analyzer"
-  status = 301
-
-[[redirects]]
-  from = "/profile/"
-  to = "/profile"
-  status = 301
-
-[[redirects]]
-  from = "/my-cvs/"
-  to = "/my-cvs"
-  status = 301
-
-[[redirects]]
-  from = "/documents/"
-  to = "/documents"
-  status = 301
-
-[[redirects]]
-  from = "/interviews/"
-  to = "/interviews"
-  status = 301
-
-[[redirects]]
-  from = "/onboarding/"
-  to = "/onboarding"
-  status = 301
-
-[[redirects]]
-  from = "/settings/"
-  to = "/settings"
-  status = 301
-
-# 4. Internal clean URL rewrites (status = 200, URL in browser stays clean)
-[[redirects]]
-  from = "/features"
-  to = "/features.html"
-  status = 200
-
-[[redirects]]
-  from = "/how-it-works"
-  to = "/how-it-works.html"
-  status = 200
-
-[[redirects]]
-  from = "/about"
-  to = "/about.html"
-  status = 200
-
-[[redirects]]
-  from = "/free-access"
-  to = "/free-access.html"
-  status = 200
-
-[[redirects]]
-  from = "/privacy"
-  to = "/privacy.html"
-  status = 200
-
-[[redirects]]
-  from = "/terms"
-  to = "/terms.html"
-  status = 200
-
-[[redirects]]
-  from = "/login"
-  to = "/login.html"
-  status = 200
-
-[[redirects]]
-  from = "/register"
-  to = "/register.html"
-  status = 200
-
-[[redirects]]
-  from = "/forgot-password"
-  to = "/forgot-password.html"
-  status = 200
-
-[[redirects]]
-  from = "/reset-password"
-  to = "/reset-password.html"
-  status = 200
-
-[[redirects]]
-  from = "/verify-email"
-  to = "/verify-email.html"
-  status = 200
-
-[[redirects]]
-  from = "/auth-callback"
-  to = "/auth-callback.html"
-  status = 200
-
-[[redirects]]
-  from = "/session-expired"
-  to = "/session-expired.html"
-  status = 200
-
-[[redirects]]
-  from = "/access-denied"
-  to = "/access-denied.html"
-  status = 200
-
-[[redirects]]
-  from = "/dashboard"
-  to = "/dashboard.html"
-  status = 200
-
-[[redirects]]
-  from = "/applications"
-  to = "/applications.html"
-  status = 200
-
-[[redirects]]
-  from = "/applications/new"
-  to = "/application-studio.html"
-  status = 200
-
-[[redirects]]
-  from = "/job-analyzer"
-  to = "/job-analyzer.html"
-  status = 200
-
-[[redirects]]
-  from = "/profile"
-  to = "/profile.html"
-  status = 200
-
-[[redirects]]
-  from = "/my-cvs"
-  to = "/cv-upload.html"
-  status = 200
-
-[[redirects]]
-  from = "/documents"
-  to = "/documents.html"
-  status = 200
-
-[[redirects]]
-  from = "/interviews"
-  to = "/interview-prep.html"
-  status = 200
-
-[[redirects]]
-  from = "/onboarding"
-  to = "/onboarding.html"
-  status = 200
-
-[[redirects]]
-  from = "/settings"
-  to = "/settings.html"
-  status = 200
-
-# 5. Fallback 404 page
+# 3. Fallback 404 page
 [[redirects]]
   from = "/*"
   to = "/404.html"

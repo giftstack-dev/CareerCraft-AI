@@ -7,6 +7,7 @@ import type {Connect} from 'vite';
 const frontendDir = path.resolve(__dirname, 'frontend');
 const DEFAULT_DEPLOYED_BACKEND_URL = 'https://careercraft-ai-backend-1gec.onrender.com';
 
+// Canonical clean routes mapped to their source HTML entrypoints inside frontend/
 const CLEAN_ROUTE_MAP: Record<string, string> = {
   '/features': '/features.html',
   '/how-it-works': '/how-it-works.html',
@@ -34,38 +35,69 @@ const CLEAN_ROUTE_MAP: Record<string, string> = {
   '/settings': '/settings.html',
 };
 
+// Source HTML filename -> directory output inside dist/ (excluding index.html and 404.html at dist root)
+const SOURCE_HTML_TO_DIR_MAP: Record<string, string> = Object.fromEntries(
+  Object.entries(CLEAN_ROUTE_MAP).map(([cleanRoute, sourceHtml]) => [
+    sourceHtml.replace(/^\//, ''),
+    `${cleanRoute.replace(/^\//, '')}/index.html`,
+  ])
+);
+
+// Temporary 302 redirects from legacy .html URLs and old route slugs to canonical clean directory URLs
 const LEGACY_REDIRECT_MAP: Record<string, string> = {
   '/index.html': '/',
-  '/features.html': '/features',
-  '/how-it-works.html': '/how-it-works',
-  '/about.html': '/about',
-  '/free-access.html': '/free-access',
-  '/privacy.html': '/privacy',
-  '/terms.html': '/terms',
-  '/login.html': '/login',
-  '/register.html': '/register',
-  '/forgot-password.html': '/forgot-password',
-  '/reset-password.html': '/reset-password',
-  '/verify-email.html': '/verify-email',
-  '/auth-callback.html': '/auth-callback',
-  '/session-expired.html': '/session-expired',
-  '/access-denied.html': '/access-denied',
-  '/dashboard.html': '/dashboard',
-  '/applications.html': '/applications',
-  '/application-studio.html': '/applications/new',
-  '/application-studio': '/applications/new',
-  '/job-analyzer.html': '/job-analyzer',
-  '/profile.html': '/profile',
-  '/cv-upload.html': '/my-cvs',
-  '/cv-upload': '/my-cvs',
-  '/documents.html': '/documents',
-  '/interview-prep.html': '/interviews',
-  '/interview-prep': '/interviews',
-  '/onboarding.html': '/onboarding',
-  '/settings.html': '/settings',
+  '/features.html': '/features/',
+  '/how-it-works.html': '/how-it-works/',
+  '/about.html': '/about/',
+  '/free-access.html': '/free-access/',
+  '/privacy.html': '/privacy/',
+  '/terms.html': '/terms/',
+  '/login.html': '/login/',
+  '/register.html': '/register/',
+  '/forgot-password.html': '/forgot-password/',
+  '/reset-password.html': '/reset-password/',
+  '/verify-email.html': '/verify-email/',
+  '/auth-callback.html': '/auth-callback/',
+  '/session-expired.html': '/session-expired/',
+  '/access-denied.html': '/access-denied/',
+  '/dashboard.html': '/dashboard/',
+  '/applications.html': '/applications/',
+  '/application-studio.html': '/applications/new/',
+  '/application-studio': '/applications/new/',
+  '/job-analyzer.html': '/job-analyzer/',
+  '/profile.html': '/profile/',
+  '/cv-upload.html': '/my-cvs/',
+  '/cv-upload': '/my-cvs/',
+  '/documents.html': '/documents/',
+  '/interview-prep.html': '/interviews/',
+  '/interview-prep': '/interviews/',
+  '/onboarding.html': '/onboarding/',
+  '/settings.html': '/settings/',
 };
 
-function createCleanUrlMiddleware(baseHtmlDir: string): Connect.NextHandleFunction {
+function isPassthroughPath(pathname: string): boolean {
+  return (
+    pathname.startsWith('/api/') ||
+    pathname === '/runtime-config.js' ||
+    pathname.startsWith('/assets/') ||
+    pathname.startsWith('/@') ||
+    pathname.startsWith('/__') ||
+    pathname.startsWith('/node_modules/')
+  );
+}
+
+function send404Html(res: import('http').ServerResponse, baseHtmlDir: string): boolean {
+  const notFoundFile = path.resolve(baseHtmlDir, '404.html');
+  if (fs.existsSync(notFoundFile)) {
+    res.statusCode = 404;
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    res.end(fs.readFileSync(notFoundFile, 'utf-8'));
+    return true;
+  }
+  return false;
+}
+
+function createDevCleanUrlMiddleware(baseHtmlDir: string): Connect.NextHandleFunction {
   return (req, res, next) => {
     const method = (req.method || 'GET').toUpperCase();
     if ((method !== 'GET' && method !== 'HEAD') || !req.url) {
@@ -75,60 +107,109 @@ function createCleanUrlMiddleware(baseHtmlDir: string): Connect.NextHandleFuncti
     const parsed = new URL(req.url, 'http://localhost');
     const pathname = parsed.pathname;
 
-    // Leave API proxy, runtime config, Vite internal endpoints, and static assets untouched
-    if (
-      pathname.startsWith('/api/') ||
-      pathname === '/runtime-config.js' ||
-      pathname.startsWith('/@') ||
-      pathname.startsWith('/__') ||
-      pathname.startsWith('/node_modules/')
-    ) {
+    if (isPassthroughPath(pathname)) {
       return next();
     }
 
-    // 1. Legacy .html and old-slug 301 redirects (preserve query params)
-    const legacyTarget = LEGACY_REDIRECT_MAP[pathname];
+    const normalizedForLegacy = pathname.length > 1 && pathname.endsWith('/') ? pathname.slice(0, -1) : pathname;
+    const legacyTarget = LEGACY_REDIRECT_MAP[pathname] || LEGACY_REDIRECT_MAP[normalizedForLegacy];
     if (legacyTarget) {
-      res.statusCode = 301;
+      res.statusCode = 302;
       res.setHeader('Location', `${legacyTarget}${parsed.search}`);
       res.end();
       return;
     }
 
-    // 2. Trailing-slash normalization for known clean routes
-    if (pathname.length > 1 && pathname.endsWith('/')) {
-      const stripped = pathname.slice(0, -1);
-      if (CLEAN_ROUTE_MAP[stripped]) {
-        res.statusCode = 301;
-        res.setHeader('Location', `${stripped}${parsed.search}`);
-        res.end();
-        return;
-      }
-    }
-
-    // 3. Internal rewrite for clean routes
-    const htmlTarget = CLEAN_ROUTE_MAP[pathname];
+    // Internal rewrite in dev for clean routes (supports both /route and /route/ without redirect loops)
+    const cleanKey = pathname.length > 1 && pathname.endsWith('/') ? pathname.slice(0, -1) : pathname;
+    const htmlTarget = CLEAN_ROUTE_MAP[cleanKey];
     if (htmlTarget) {
       req.url = `${htmlTarget}${parsed.search}`;
       return next();
     }
 
-    // 4. Clean 404 page for unknown extensionless routes
     if (pathname !== '/' && !path.extname(pathname)) {
       const candidate = path.resolve(baseHtmlDir, `.${pathname}`);
-      if (!fs.existsSync(candidate)) {
-        const notFoundFile = path.resolve(baseHtmlDir, '404.html');
-        if (fs.existsSync(notFoundFile)) {
-          res.statusCode = 404;
-          res.setHeader('Content-Type', 'text/html; charset=utf-8');
-          res.end(fs.readFileSync(notFoundFile, 'utf-8'));
-          return;
-        }
+      if (!fs.existsSync(candidate) && send404Html(res, baseHtmlDir)) {
+        return;
       }
     }
 
     return next();
   };
+}
+
+function createPreviewCleanUrlMiddleware(distDir: string): Connect.NextHandleFunction {
+  return (req, res, next) => {
+    const method = (req.method || 'GET').toUpperCase();
+    if ((method !== 'GET' && method !== 'HEAD') || !req.url) {
+      return next();
+    }
+
+    const parsed = new URL(req.url, 'http://localhost');
+    const pathname = parsed.pathname;
+
+    if (isPassthroughPath(pathname)) {
+      return next();
+    }
+
+    // 1. Emulate Netlify temporary 302 redirects for legacy .html and old-slug URLs
+    const normalizedForLegacy = pathname.length > 1 && pathname.endsWith('/') ? pathname.slice(0, -1) : pathname;
+    const legacyTarget = LEGACY_REDIRECT_MAP[pathname] || LEGACY_REDIRECT_MAP[normalizedForLegacy];
+    if (legacyTarget) {
+      res.statusCode = 302;
+      res.setHeader('Location', `${legacyTarget}${parsed.search}`);
+      res.end();
+      return;
+    }
+
+    // 2. Serve root / directly from dist/index.html
+    if (pathname === '/') {
+      req.url = `/index.html${parsed.search}`;
+      return next();
+    }
+
+    // 3. Emulate Netlify Pretty URLs for directory-based index.html routes
+    const cleanKey = pathname.length > 1 && pathname.endsWith('/') ? pathname.slice(0, -1) : pathname;
+    if (CLEAN_ROUTE_MAP[cleanKey]) {
+      const dirIndexPath = path.resolve(distDir, `${cleanKey.replace(/^\//, '')}/index.html`);
+      if (fs.existsSync(dirIndexPath)) {
+        if (!pathname.endsWith('/')) {
+          res.statusCode = 301;
+          res.setHeader('Location', `${cleanKey}/${parsed.search}`);
+          res.end();
+          return;
+        }
+        req.url = `${cleanKey}/index.html${parsed.search}`;
+        return next();
+      }
+    }
+
+    // 4. Clean 404 page for unknown paths or missing static files
+    const candidate = path.resolve(distDir, `.${pathname}`);
+    if (!fs.existsSync(candidate) || fs.statSync(candidate).isDirectory()) {
+      if (send404Html(res, distDir)) {
+        return;
+      }
+    }
+
+    return next();
+  };
+}
+
+function convertDistHtmlToCleanDirectories(distDir: string): void {
+  if (!fs.existsSync(distDir)) return;
+
+  for (const [sourceFile, targetRelativePath] of Object.entries(SOURCE_HTML_TO_DIR_MAP)) {
+    const sourcePath = path.resolve(distDir, sourceFile);
+    const targetPath = path.resolve(distDir, targetRelativePath);
+    if (!fs.existsSync(sourcePath)) continue;
+
+    fs.mkdirSync(path.dirname(targetPath), {recursive: true});
+    const htmlContent = fs.readFileSync(sourcePath, 'utf-8');
+    fs.writeFileSync(targetPath, htmlContent, 'utf-8');
+    fs.unlinkSync(sourcePath);
+  }
 }
 
 function getHtmlInputs() {
@@ -146,7 +227,6 @@ function getHtmlInputs() {
 }
 
 function getSafePublicRuntimeConfigScript(mode: string): string {
-  // Reload .env if present so dev server reflects local updates without exposing secrets.
   dotenv.config({path: path.resolve(__dirname, '.env'), override: false});
 
   const supabaseUrl = (process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '').trim();
@@ -191,16 +271,17 @@ export default defineConfig(({mode}) => {
             res.setHeader('Cache-Control', 'no-store');
             res.end(getSafePublicRuntimeConfigScript(mode));
           });
-          server.middlewares.use(createCleanUrlMiddleware(frontendDir));
+          server.middlewares.use(createDevCleanUrlMiddleware(frontendDir));
         },
         configurePreviewServer(server) {
           const distDir = path.resolve(__dirname, 'dist');
-          server.middlewares.use(createCleanUrlMiddleware(distDir));
+          server.middlewares.use(createPreviewCleanUrlMiddleware(distDir));
         },
         closeBundle(error?: Error): void {
           if (error) return;
           const distDir = path.resolve(__dirname, 'dist');
           if (fs.existsSync(distDir)) {
+            convertDistHtmlToCleanDirectories(distDir);
             fs.writeFileSync(
               path.resolve(distDir, 'runtime-config.js'),
               getSafePublicRuntimeConfigScript(mode),
@@ -218,7 +299,6 @@ export default defineConfig(({mode}) => {
       },
     },
     server: {
-      // Proxy /api requests in dev/AI Studio preview cleanly to the Flask backend.
       proxy: {
         '/api': {
           target: devProxyTarget,
@@ -226,7 +306,6 @@ export default defineConfig(({mode}) => {
           secure: true,
         },
       },
-      // HMR is disabled in AI Studio via DISABLE_HMR env var.
       hmr: process.env.DISABLE_HMR !== 'true',
       watch: process.env.DISABLE_HMR === 'true' ? null : {},
     },

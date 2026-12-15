@@ -24,15 +24,65 @@ function getMissingConfigMessage() {
   return 'Supabase runtime configuration was not found. Ensure SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY are set in your environment and restart the server.';
 }
 
-function isSafeInternalPath(path) {
-  if (!path || typeof path !== 'string') return false;
-  if (!path.startsWith('/') || path.startsWith('//') || path.startsWith('/\\')) return false;
+const NON_NEXT_AUTH_PATHS = new Set([
+  '/login',
+  '/login.html',
+  '/register',
+  '/register.html',
+  '/forgot-password',
+  '/forgot-password.html',
+  '/reset-password',
+  '/reset-password.html',
+  '/verify-email',
+  '/verify-email.html',
+  '/auth-callback',
+  '/auth-callback.html',
+  '/session-expired',
+  '/session-expired.html',
+  '/access-denied',
+  '/access-denied.html',
+]);
+
+const LEGACY_NEXT_PATH_MAP = {
+  '/index.html': '/',
+  '/dashboard.html': '/dashboard',
+  '/applications.html': '/applications',
+  '/application-studio.html': '/applications/new',
+  '/application-studio': '/applications/new',
+  '/job-analyzer.html': '/job-analyzer',
+  '/profile.html': '/profile',
+  '/cv-upload.html': '/my-cvs',
+  '/cv-upload': '/my-cvs',
+  '/documents.html': '/documents',
+  '/interview-prep.html': '/interviews',
+  '/interview-prep': '/interviews',
+  '/onboarding.html': '/onboarding',
+  '/settings.html': '/settings',
+  '/features.html': '/features',
+  '/how-it-works.html': '/how-it-works',
+  '/about.html': '/about',
+  '/free-access.html': '/free-access',
+  '/privacy.html': '/privacy',
+  '/terms.html': '/terms',
+};
+
+function normalizeSafeNextPath(path) {
+  if (!path || typeof path !== 'string') return '';
+  if (!path.startsWith('/') || path.startsWith('//') || path.startsWith('/\\')) return '';
   try {
     const resolved = new URL(path, window.location.origin);
-    return resolved.origin === window.location.origin;
+    if (resolved.origin !== window.location.origin) return '';
+    const trimmed = (resolved.pathname || '/').replace(/\/+$/, '') || '/';
+    if (NON_NEXT_AUTH_PATHS.has(trimmed)) return '';
+    const mappedPath = LEGACY_NEXT_PATH_MAP[trimmed] || resolved.pathname;
+    return `${mappedPath}${resolved.search}${resolved.hash}`;
   } catch {
-    return false;
+    return '';
   }
+}
+
+function isSafeInternalPath(path) {
+  return Boolean(normalizeSafeNextPath(path));
 }
 
 function isRateLimitError(err) {
@@ -190,8 +240,9 @@ function redirectAfterVerifiedAuth(profile, alertBox, nextUrl = '') {
 
   const status = profile && profile.onboarding_status;
   if (status === 'completed' || status === 'skipped') {
-    if (isSafeInternalPath(nextUrl)) {
-      window.location.replace(nextUrl);
+    const safeNext = normalizeSafeNextPath(nextUrl);
+    if (safeNext) {
+      window.location.replace(safeNext);
       return true;
     }
     window.location.replace('/dashboard');
@@ -927,31 +978,46 @@ function initLoginPage() {
     }
   });
 
-  // Restore an existing verified session asynchronously without delaying form readiness
-  (async () => {
-    try {
-      const supabase = await getSupabaseClient();
-      if (!supabase || submitting) return;
-      const { data: sessionData } = await supabase.auth.getSession();
-      const session = sessionData && sessionData.session;
-      if (!session || submitting) return;
+  // Restore an existing verified session asynchronously without delaying form readiness,
+  // unless the user explicitly landed here after expiry, sign-out, or password reset.
+  const skipAutoSessionRestore =
+    params.get('expired') === '1' ||
+    params.get('logged_out') === '1' ||
+    params.get('reset') === 'success';
+  if (params.get('expired') === '1') {
+    clearCachedWorkspaceProfile();
+  }
 
-      let verifiedUser = session.user;
-      if (!verifiedUser || !isUserEmailVerified(verifiedUser)) {
-        const { data: userData } = await supabase.auth.getUser().catch(() => ({ data: null }));
-        verifiedUser = userData && userData.user;
-      }
-      if (!verifiedUser || !isUserEmailVerified(verifiedUser) || submitting) return;
+  if (!skipAutoSessionRestore) {
+    (async () => {
+      try {
+        const supabase = await getSupabaseClient();
+        if (!supabase || submitting) return;
+        const { data: sessionData } = await supabase.auth.getSession();
+        const session = sessionData && sessionData.session;
+        if (!session || submitting) return;
 
-      const profile = await fastResolveVerifiedProfile(session, verifiedUser);
-      if (!submitting && profile && !profile.errorStatus) {
-        const nextUrl = params.get('next');
-        redirectAfterVerifiedAuth(profile, alertBox, nextUrl || '');
+        // Always confirm the session with Supabase Auth before auto-redirecting from /login
+        const { data: userData, error: userErr } = await supabase.auth
+          .getUser()
+          .catch(() => ({ data: null, error: new Error('auth_check_failed') }));
+        const verifiedUser = userData && userData.user;
+        if (userErr || !verifiedUser) {
+          clearCachedWorkspaceProfile();
+          return;
+        }
+        if (!isUserEmailVerified(verifiedUser) || submitting) return;
+
+        const profile = await fastResolveVerifiedProfile(session, verifiedUser);
+        if (!submitting && profile && !profile.errorStatus) {
+          const nextUrl = params.get('next');
+          redirectAfterVerifiedAuth(profile, alertBox, nextUrl || '');
+        }
+      } catch {
+        // Allow manual login cleanly
       }
-    } catch {
-      // Allow manual login cleanly
-    }
-  })();
+    })();
+  }
 }
 
 /* --------------------------------------------------------------------------

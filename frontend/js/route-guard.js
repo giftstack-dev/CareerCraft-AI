@@ -201,7 +201,10 @@ function subscribeAuthEvents(supabase) {
   supabase.auth.onAuthStateChange((event) => {
     if (event === 'SIGNED_OUT') {
       clearCachedWorkspaceProfile();
-      window.location.replace('/login?logged_out=1');
+      const normalizedPath = (window.location.pathname || '/').replace(/\/+$/, '') || '/';
+      if (normalizedPath !== '/login') {
+        window.location.replace('/login?logged_out=1');
+      }
     }
   });
 }
@@ -288,7 +291,9 @@ export async function enforceProtectedRoute() {
 
     if (sessionError || !session) {
       clearCachedWorkspaceProfile();
-      const nextPath = encodeURIComponent(window.location.pathname + window.location.search);
+      const nextPath = encodeURIComponent(
+        `${window.location.pathname}${window.location.search}${window.location.hash || ''}`
+      );
       window.location.replace(`/login?next=${nextPath}`);
       return null;
     }

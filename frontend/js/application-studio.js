@@ -146,7 +146,10 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   function updateUrlAndHeader() {
     const nextUrl = new URL(window.location.href);
-    const cleanPathname = nextUrl.pathname === '/application-studio.html' ? '/applications/new' : nextUrl.pathname;
+    const cleanPathname =
+      nextUrl.pathname === '/application-studio.html' || nextUrl.pathname === '/application-studio'
+        ? '/applications/new'
+        : nextUrl.pathname;
     if (state.applicationId) {
       nextUrl.searchParams.set('app', state.applicationId);
     }

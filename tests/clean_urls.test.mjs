@@ -5,68 +5,69 @@ import { register } from 'node:module';
 import path from 'node:path';
 import test from 'node:test';
 import { JSDOM } from 'jsdom';
+import { preview } from 'vite';
 
 register('./mock_loader.mjs', import.meta.url);
 
 const ROOT_DIR = path.resolve(import.meta.dirname, '..');
 const FRONTEND_DIR = path.join(ROOT_DIR, 'frontend');
+const DIST_DIR = path.join(ROOT_DIR, 'dist');
 
-const EXPECTED_CLEAN_REWRITES = {
-  '/features': '/features.html',
-  '/how-it-works': '/how-it-works.html',
-  '/about': '/about.html',
-  '/free-access': '/free-access.html',
-  '/privacy': '/privacy.html',
-  '/terms': '/terms.html',
-  '/login': '/login.html',
-  '/register': '/register.html',
-  '/forgot-password': '/forgot-password.html',
-  '/reset-password': '/reset-password.html',
-  '/verify-email': '/verify-email.html',
-  '/auth-callback': '/auth-callback.html',
-  '/session-expired': '/session-expired.html',
-  '/access-denied': '/access-denied.html',
-  '/dashboard': '/dashboard.html',
-  '/applications': '/applications.html',
-  '/applications/new': '/application-studio.html',
-  '/job-analyzer': '/job-analyzer.html',
-  '/profile': '/profile.html',
-  '/my-cvs': '/cv-upload.html',
-  '/documents': '/documents.html',
-  '/interviews': '/interview-prep.html',
-  '/onboarding': '/onboarding.html',
-  '/settings': '/settings.html',
-};
+const CLEAN_ROUTES = [
+  '/features',
+  '/how-it-works',
+  '/about',
+  '/free-access',
+  '/privacy',
+  '/terms',
+  '/login',
+  '/register',
+  '/forgot-password',
+  '/reset-password',
+  '/verify-email',
+  '/auth-callback',
+  '/session-expired',
+  '/access-denied',
+  '/dashboard',
+  '/applications',
+  '/applications/new',
+  '/job-analyzer',
+  '/profile',
+  '/my-cvs',
+  '/documents',
+  '/interviews',
+  '/onboarding',
+  '/settings',
+];
 
-const EXPECTED_LEGACY_REDIRECTS = {
-  '/index.html': '/',
-  '/features.html': '/features',
-  '/how-it-works.html': '/how-it-works',
-  '/about.html': '/about',
-  '/free-access.html': '/free-access',
-  '/privacy.html': '/privacy',
-  '/terms.html': '/terms',
-  '/login.html': '/login',
-  '/register.html': '/register',
-  '/forgot-password.html': '/forgot-password',
-  '/reset-password.html': '/reset-password',
-  '/verify-email.html': '/verify-email',
-  '/auth-callback.html': '/auth-callback',
-  '/session-expired.html': '/session-expired',
-  '/access-denied.html': '/access-denied',
-  '/dashboard.html': '/dashboard',
-  '/applications.html': '/applications',
-  '/application-studio.html': '/applications/new',
-  '/application-studio': '/applications/new',
-  '/job-analyzer.html': '/job-analyzer',
-  '/profile.html': '/profile',
-  '/cv-upload.html': '/my-cvs',
-  '/cv-upload': '/my-cvs',
-  '/documents.html': '/documents',
-  '/interview-prep.html': '/interviews',
-  '/interview-prep': '/interviews',
-  '/onboarding.html': '/onboarding',
-  '/settings.html': '/settings',
+const EXPECTED_LEGACY_302_REDIRECTS = {
+  '/features.html': '/features/',
+  '/how-it-works.html': '/how-it-works/',
+  '/about.html': '/about/',
+  '/free-access.html': '/free-access/',
+  '/privacy.html': '/privacy/',
+  '/terms.html': '/terms/',
+  '/login.html': '/login/',
+  '/register.html': '/register/',
+  '/forgot-password.html': '/forgot-password/',
+  '/reset-password.html': '/reset-password/',
+  '/verify-email.html': '/verify-email/',
+  '/auth-callback.html': '/auth-callback/',
+  '/session-expired.html': '/session-expired/',
+  '/access-denied.html': '/access-denied/',
+  '/dashboard.html': '/dashboard/',
+  '/applications.html': '/applications/',
+  '/application-studio.html': '/applications/new/',
+  '/application-studio': '/applications/new/',
+  '/job-analyzer.html': '/job-analyzer/',
+  '/profile.html': '/profile/',
+  '/cv-upload.html': '/my-cvs/',
+  '/cv-upload': '/my-cvs/',
+  '/documents.html': '/documents/',
+  '/interview-prep.html': '/interviews/',
+  '/interview-prep': '/interviews/',
+  '/onboarding.html': '/onboarding/',
+  '/settings.html': '/settings/',
 };
 
 function parseNetlifyRedirects(tomlText) {
@@ -144,7 +145,7 @@ function installDomGlobals(html, url = 'https://yourcareercraft.netlify.app/dash
   return { dom, window: winProxy, document: window.document, navCalls, fakeLocation };
 }
 
-test('All 26 HTML files contain zero internal .html links and use root-leading asset URLs for nested routes', () => {
+test('All 26 source HTML files contain zero internal .html links and use root-leading asset URLs', () => {
   const htmlFiles = fs.readdirSync(FRONTEND_DIR).filter((f) => f.endsWith('.html')).sort();
   assert.equal(htmlFiles.length, 26);
 
@@ -169,11 +170,45 @@ test('All 26 HTML files contain zero internal .html links and use root-leading a
   }
 });
 
-test('netlify.toml configures API proxy, forced 301 legacy redirects, 200 clean rewrites, 404 fallback, and headers without loops', () => {
-  const toml = fs.readFileSync(path.join(ROOT_DIR, 'netlify.toml'), 'utf8');
-  const rules = parseNetlifyRedirects(toml);
+test('dist/ emits directory-based index.html routes without flat *.html collisions and keeps root-relative assets', () => {
+  assert.ok(fs.existsSync(DIST_DIR), 'dist/ must exist (run npm run build)');
+  assert.ok(fs.existsSync(path.join(DIST_DIR, 'index.html')), 'dist/index.html missing');
+  assert.ok(fs.existsSync(path.join(DIST_DIR, '404.html')), 'dist/404.html missing');
+  assert.ok(fs.existsSync(path.join(DIST_DIR, 'runtime-config.js')), 'dist/runtime-config.js missing');
 
-  assert.ok(rules.length > 50);
+  // Ensure no flat *.html files (other than index.html and 404.html) exist at dist root
+  const rootHtmlFiles = fs.readdirSync(DIST_DIR).filter((f) => f.endsWith('.html')).sort();
+  assert.deepEqual(rootHtmlFiles, ['404.html', 'index.html']);
+
+  for (const route of CLEAN_ROUTES) {
+    const builtIndex = path.join(DIST_DIR, route.replace(/^\//, ''), 'index.html');
+    assert.ok(fs.existsSync(builtIndex), `Missing directory-based page: ${builtIndex}`);
+
+    const html = fs.readFileSync(builtIndex, 'utf8');
+    const hrefMatches = [...html.matchAll(/href=(["'])([^"']+)\1/g)].map((m) => m[2]);
+    const srcMatches = [...html.matchAll(/src=(["'])([^"']+)\1/g)].map((m) => m[2]);
+    for (const href of hrefMatches) {
+      assert.ok(
+        href.startsWith('/') || href.startsWith('#') || href.startsWith('https://') || href.startsWith('http://') || href.startsWith('mailto:'),
+        `${route}/index.html has non-root href: ${href}`
+      );
+    }
+    for (const assetSrc of srcMatches) {
+      assert.ok(
+        assetSrc.startsWith('/') || assetSrc.startsWith('https://') || assetSrc.startsWith('http://'),
+        `${route}/index.html has non-root src: ${assetSrc}`
+      );
+    }
+  }
+});
+
+test('netlify.toml uses Pretty URLs + directory-based pages, temporary 302 legacy redirects, and zero loop-prone rules', () => {
+  const toml = fs.readFileSync(path.join(ROOT_DIR, 'netlify.toml'), 'utf8');
+  assert.match(toml, /\[build\.processing\.html\]\s+pretty_urls\s*=\s*true/);
+  assert.equal(fs.existsSync(path.join(ROOT_DIR, 'public', '_redirects')), false);
+  assert.equal(fs.existsSync(path.join(FRONTEND_DIR, '_redirects')), false);
+
+  const rules = parseNetlifyRedirects(toml);
   assert.deepEqual(rules[0], {
     from: '/api/*',
     to: 'https://careercraft-ai-backend-1gec.onrender.com/api/:splat',
@@ -187,48 +222,109 @@ test('netlify.toml configures API proxy, forced 301 legacy redirects, 200 clean 
     force: false,
   });
 
-  const redirect301 = new Map();
-  const rewrite200 = new Map();
-
+  const redirect302 = new Map();
   for (const rule of rules.slice(1, -1)) {
-    if (rule.status === 301) {
-      redirect301.set(rule.from, rule);
-      assert.doesNotMatch(rule.to, /\.html$/i, `301 redirect must point to clean route: ${rule.from} -> ${rule.to}`);
-    } else if (rule.status === 200) {
-      rewrite200.set(rule.from, rule);
-      assert.equal(rule.force, false, `Internal rewrite must not force: ${rule.from}`);
-      assert.ok(
-        fs.existsSync(path.join(FRONTEND_DIR, rule.to.replace(/^\//, ''))),
-        `Rewrite target missing: ${rule.to}`
-      );
-    } else {
-      assert.fail(`Unexpected redirect status ${rule.status} for ${rule.from}`);
-    }
+    // Never force HTML redirects, never redirect /index.html, never add trailing-slash redirect loops, never use 301
+    assert.notEqual(rule.from, '/index.html', '/index.html redirect causes root / redirect loop on Netlify');
+    assert.equal(rule.force, false, `HTML redirect must not use force = true: ${rule.from}`);
+    assert.equal(rule.status, 302, `Legacy redirect should be temporary 302 during verification: ${rule.from}`);
+    assert.equal(
+      rule.from.endsWith('/') && rule.from !== '/',
+      false,
+      `Trailing-slash redirect rule forbidden with Pretty URLs: ${rule.from}`
+    );
+    assert.doesNotMatch(rule.to, /\.html$/i, `Redirect target must be clean URL: ${rule.from} -> ${rule.to}`);
+    redirect302.set(rule.from, rule);
   }
 
-  for (const [legacyFrom, expectedTo] of Object.entries(EXPECTED_LEGACY_REDIRECTS)) {
-    const found = redirect301.get(legacyFrom);
-    assert.ok(found, `Missing 301 redirect for ${legacyFrom}`);
+  for (const [legacyFrom, expectedTo] of Object.entries(EXPECTED_LEGACY_302_REDIRECTS)) {
+    const found = redirect302.get(legacyFrom);
+    assert.ok(found, `Missing 302 redirect for ${legacyFrom}`);
     assert.equal(found.to, expectedTo);
-    assert.equal(found.force, true, `Legacy redirect ${legacyFrom} must set force = true`);
-  }
-
-  for (const [cleanFrom, expectedHtml] of Object.entries(EXPECTED_CLEAN_REWRITES)) {
-    const found = rewrite200.get(cleanFrom);
-    assert.ok(found, `Missing 200 rewrite for ${cleanFrom}`);
-    assert.equal(found.to, expectedHtml);
-    assert.ok(redirect301.get(`${cleanFrom}/`), `Missing trailing-slash 301 for ${cleanFrom}/`);
-  }
-
-  // Ensure no 301 -> 301 loop exists
-  for (const [fromPath, rule] of redirect301.entries()) {
-    assert.notEqual(rule.to, fromPath, `Self-redirect loop on ${fromPath}`);
-    assert.equal(redirect301.has(rule.to), false, `Chained/looping 301 detected: ${fromPath} -> ${rule.to}`);
+    assert.equal(redirect302.has(found.to), false, `Chained 302 detected: ${legacyFrom} -> ${found.to}`);
+    assert.equal(
+      redirect302.has(found.to.replace(/\/$/, '')),
+      false,
+      `Target collides with redirect source: ${legacyFrom} -> ${found.to}`
+    );
   }
 
   assert.ok(toml.includes('for = "/runtime-config.js"'));
   assert.ok(toml.includes('Cache-Control = "no-store, max-age=0"'));
   assert.ok(toml.includes('X-Frame-Options = "DENY"'));
+});
+
+test('Vite preview HTTP server resolves all clean routes, legacy 302 redirects, query params, and 404 without loops', async () => {
+  const server = await preview({
+    configFile: path.join(ROOT_DIR, 'vite.config.ts'),
+    preview: { host: '127.0.0.1', port: 0, strictPort: false },
+  });
+  const addr = server.httpServer.address();
+  const baseUrl = `http://127.0.0.1:${addr.port}`;
+
+  async function followChain(startPath, maxHops = 5) {
+    const chain = [];
+    let current = startPath;
+    for (let i = 0; i <= maxHops; i += 1) {
+      const res = await fetch(`${baseUrl}${current}`, { redirect: 'manual' });
+      const location = res.headers.get('location') || '';
+      chain.push({ url: current, status: res.status, location });
+      if (res.status >= 300 && res.status < 400 && location) {
+        current = location;
+        continue;
+      }
+      return chain;
+    }
+    assert.fail(`Redirect chain exceeded ${maxHops} hops starting at ${startPath}: ${JSON.stringify(chain)}`);
+  }
+
+  try {
+    // 1. Root / serves 200 directly in 0 redirect hops
+    const rootChain = await followChain('/');
+    assert.equal(rootChain.length, 1);
+    assert.equal(rootChain[0].status, 200);
+
+    // 2. Canonical trailing-slash directory routes serve 200 directly
+    for (const route of CLEAN_ROUTES) {
+      const directChain = await followChain(`${route}/?sample=1`);
+      assert.equal(directChain.length, 1, `Expected 0 redirects on ${route}/`);
+      assert.equal(directChain[0].status, 200);
+
+      // Extensionless route normalizes in 1 hop preserving query params
+      const extlessChain = await followChain(`${route}?app=abc&stage=3`);
+      assert.equal(extlessChain.length, 2, `Expected single normalization hop on ${route}`);
+      assert.equal(extlessChain[0].status, 301);
+      assert.equal(extlessChain[0].location, `${route}/?app=abc&stage=3`);
+      assert.equal(extlessChain[1].status, 200);
+    }
+
+    // 3. Every legacy .html and old-slug route resolves via a single 302 -> 200 preserving query params
+    const legacyCases = [
+      ['/index.html', '/'],
+      ['/login.html?next=%2Fapplications%2Fnew', '/login/?next=%2Fapplications%2Fnew'],
+      ['/application-studio?new=1', '/applications/new/?new=1'],
+      ['/application-studio.html?app=app-42&stage=4', '/applications/new/?app=app-42&stage=4'],
+      ['/cv-upload', '/my-cvs/'],
+      ['/cv-upload.html', '/my-cvs/'],
+      ['/interview-prep', '/interviews/'],
+      ['/interview-prep.html', '/interviews/'],
+      ['/dashboard.html', '/dashboard/'],
+    ];
+    for (const [legacyPath, expectedLocation] of legacyCases) {
+      const chain = await followChain(legacyPath);
+      assert.equal(chain.length, 2, `Expected 1 hop on ${legacyPath}, got ${JSON.stringify(chain)}`);
+      assert.equal(chain[0].status, 302);
+      assert.equal(chain[0].location, expectedLocation);
+      assert.equal(chain[1].status, 200);
+    }
+
+    // 4. Unknown route serves 404 cleanly without redirect
+    const notFoundChain = await followChain('/non-existent-route');
+    assert.equal(notFoundChain.length, 1);
+    assert.equal(notFoundChain[0].status, 404);
+  } finally {
+    await new Promise((resolve) => server.httpServer.close(resolve));
+  }
 });
 
 test('Sidebar highlights active item cleanly across all clean routes including nested /applications/new and trailing slashes', async () => {
@@ -237,6 +333,7 @@ test('Sidebar highlights active item cleanly across all clean routes including n
 
   const routeExpectations = [
     { path: '/dashboard', label: 'Home' },
+    { path: '/dashboard/', label: 'Home' },
     { path: '/applications', label: 'Applications' },
     { path: '/applications/new', label: 'Applications' },
     { path: '/applications/new/', label: 'Applications' },
@@ -266,11 +363,10 @@ test('Sidebar highlights active item cleanly across all clean routes including n
   }
 });
 
-test('route-guard redirects to clean /login?next=... and /verify-email URLs without .html', async () => {
+test('route-guard redirects to clean /login?next=... (preserving query + hash) and /verify-email without .html', async () => {
   const html = fs.readFileSync(path.join(FRONTEND_DIR, 'application-studio.html'), 'utf8');
   const { enforceProtectedRoute } = await import('../frontend/js/route-guard.js');
 
-  // Unauthenticated access to nested /applications/new?new=1
   {
     const { navCalls } = installDomGlobals(html, 'https://yourcareercraft.netlify.app/applications/new?new=1');
     globalThis.__CC_TEST_SUPA__ = {
@@ -288,7 +384,6 @@ test('route-guard redirects to clean /login?next=... and /verify-email URLs with
     assert.deepEqual(navCalls, [{ type: 'replace', target: '/login?next=%2Fapplications%2Fnew%3Fnew%3D1' }]);
   }
 
-  // Unverified email user redirected cleanly to /verify-email
   {
     const { navCalls } = installDomGlobals(html, 'https://yourcareercraft.netlify.app/applications/new?new=1');
     globalThis.__CC_TEST_SUPA__ = {
@@ -317,7 +412,7 @@ test('route-guard redirects to clean /login?next=... and /verify-email URLs with
   }
 });
 
-test('auth.js uses clean URLs for OAuth redirectTo, verification emailRedirectTo, recovery, and post-login ?next= redirects', async () => {
+test('auth.js prevents ?next= loops on auth pages, blocks stale restore on ?expired=1, and uses clean URLs', async () => {
   const oauthCalls = [];
   const signUpCalls = [];
   const resetCalls = [];
@@ -344,6 +439,7 @@ test('auth.js uses clean URLs for OAuth redirectTo, verification emailRedirectTo
         error: null,
       }),
       getSession: async () => ({ data: { session: null }, error: null }),
+      getUser: async () => ({ data: { user: null }, error: null }),
       updateUser: async () => ({ error: null }),
       signOut: async () => {},
     },
@@ -357,7 +453,7 @@ test('auth.js uses clean URLs for OAuth redirectTo, verification emailRedirectTo
     recordAuthTiming: () => {},
   };
 
-  // 1. Login + Google OAuth + safe ?next=/applications/new?app=app-99&stage=3
+  // 1. Safe ?next=/applications/new?app=app-99&stage=3
   {
     const loginHtml = fs.readFileSync(path.join(FRONTEND_DIR, 'login.html'), 'utf8');
     const { document, window, navCalls } = installDomGlobals(
@@ -378,8 +474,65 @@ test('auth.js uses clean URLs for OAuth redirectTo, verification emailRedirectTo
     assert.deepEqual(navCalls, [{ type: 'replace', target: '/applications/new?app=app-99&stage=3' }]);
   }
 
-  // 2. Register emailRedirectTo & redirect to /verify-email?sent=1
+  // 2. Self-loop ?next=/login is ignored cleanly in favor of /dashboard
   {
+    const loginHtml = fs.readFileSync(path.join(FRONTEND_DIR, 'login.html'), 'utf8');
+    const { document, window, navCalls } = installDomGlobals(
+      loginHtml,
+      'https://yourcareercraft.netlify.app/login?next=%2Flogin'
+    );
+    await import('../frontend/js/auth.js?t=loginloop' + Date.now());
+    document.dispatchEvent(new window.Event('DOMContentLoaded'));
+
+    document.getElementById('email').value = 'ada@example.com';
+    document.getElementById('password').value = 'correcthorsebatterystaple';
+    document.getElementById('login-form').dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
+    await new Promise((r) => setTimeout(r, 25));
+    assert.deepEqual(navCalls, [{ type: 'replace', target: '/dashboard' }]);
+  }
+
+  // 3. ?expired=1 never auto-redirects on stale local session
+  {
+    let cleared = 0;
+    const staleSupabase = {
+      auth: {
+        ...mockSupabase.auth,
+        getSession: async () => ({
+          data: { session: { access_token: 'stale', user: { id: 'u1', email: 'ada@example.com', email_confirmed_at: '2026-01-01T00:00:00Z' } } },
+          error: null,
+        }),
+      },
+    };
+    globalThis.__CC_TEST_SUPA__ = {
+      getSupabaseClient: async () => staleSupabase,
+      isUserEmailVerified: () => true,
+      fastResolveVerifiedProfile: async () => ({ id: 'u1', onboarding_status: 'completed' }),
+      clearCachedWorkspaceProfile: () => {
+        cleared += 1;
+      },
+      recordAuthTiming: () => {},
+    };
+    const loginHtml = fs.readFileSync(path.join(FRONTEND_DIR, 'login.html'), 'utf8');
+    const { document, window, navCalls } = installDomGlobals(
+      loginHtml,
+      'https://yourcareercraft.netlify.app/login?expired=1'
+    );
+    await import('../frontend/js/auth.js?t=expired' + Date.now());
+    document.dispatchEvent(new window.Event('DOMContentLoaded'));
+    await new Promise((r) => setTimeout(r, 35));
+    assert.ok(cleared >= 1);
+    assert.deepEqual(navCalls, []);
+  }
+
+  // 4. Register emailRedirectTo & redirect to /verify-email?sent=1
+  {
+    globalThis.__CC_TEST_SUPA__ = {
+      getSupabaseClient: async () => mockSupabase,
+      isUserEmailVerified: () => true,
+      fastResolveVerifiedProfile: async () => ({ id: 'u1', onboarding_status: 'completed' }),
+      clearCachedWorkspaceProfile: () => {},
+      recordAuthTiming: () => {},
+    };
     const regHtml = fs.readFileSync(path.join(FRONTEND_DIR, 'register.html'), 'utf8');
     const { document, window, navCalls } = installDomGlobals(regHtml, 'https://yourcareercraft.netlify.app/register');
     await import('../frontend/js/auth.js?t=reg' + Date.now());
@@ -397,7 +550,7 @@ test('auth.js uses clean URLs for OAuth redirectTo, verification emailRedirectTo
     assert.deepEqual(navCalls, [{ type: 'replace', target: '/verify-email?sent=1' }]);
   }
 
-  // 3. Forgot Password redirectTo uses /reset-password
+  // 5. Forgot Password redirectTo uses /reset-password
   {
     const fpHtml = fs.readFileSync(path.join(FRONTEND_DIR, 'forgot-password.html'), 'utf8');
     const { document, window } = installDomGlobals(fpHtml, 'https://yourcareercraft.netlify.app/forgot-password');
