@@ -833,8 +833,18 @@ select.form-input {
   background: linear-gradient(135deg, #FFFFFF 0%, #F8FAFC 100%);
 }
 
-.home-primary-card-copy {
-  max-width: 520px;
+.home-primary-card-copy,
+.home-primary-card-body {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  width: 100%;
+}
+
+.home-primary-card-body > div {
+  max-width: 540px;
 }
 
 .home-quick-actions {
@@ -843,7 +853,8 @@ select.form-input {
   gap: var(--space-3);
 }
 
-.home-action-link {
+.home-action-link,
+.home-quick-action {
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
@@ -855,19 +866,22 @@ select.form-input {
   transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
 }
 
-.home-action-link:hover {
+.home-action-link:hover,
+.home-quick-action:hover {
   border-color: var(--color-blue);
   box-shadow: var(--shadow-subtle);
   text-decoration: none;
 }
 
-.home-action-link strong {
+.home-action-link strong,
+.home-quick-action strong {
   font-size: var(--text-sm);
   font-weight: 600;
   color: var(--color-navy);
 }
 
-.home-action-link span {
+.home-action-link span,
+.home-quick-action span {
   font-size: var(--text-xs);
   color: var(--color-text-secondary);
 }

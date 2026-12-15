@@ -120,6 +120,18 @@ class TestFrontendArchitectureAndWorkflowSource(unittest.TestCase):
             self.assertIn(col, mig)
             self.assertIn(col, schema)
 
+    def test_workspace_shell_parent_validation_and_route_guard_error_separation(self) -> None:
+        shell_src = (ROOT_DIR / "frontend" / "js" / "workspace-shell.js").read_text(encoding="utf-8")
+        self.assertIn("titleEl.parentNode === topbar", shell_src)
+        self.assertIn("ensureTopbarLeftGroup", shell_src)
+        self.assertIn("ccDrawerEscBound", shell_src)
+
+        guard_src = (ROOT_DIR / "frontend" / "js" / "route-guard.js").read_text(encoding="utf-8")
+        self.assertIn("export function classifyRouteGuardError", guard_src)
+        self.assertIn("WORKSPACE_RENDER_ERROR", guard_src)
+        self.assertIn("Workspace Display Error", guard_src)
+        self.assertIn("safeRevealWorkspace", guard_src)
+
 
 class _TableQuery:
     def __init__(self, store: dict, table_name: str):

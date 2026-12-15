@@ -55,6 +55,68 @@ const BRAND_MARK_SVG = `
 const LOGOUT_ICON =
   '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>';
 
+function ensureTopbarLeftGroup(topbar) {
+  if (!topbar) return null;
+
+  // Reuse an existing .workspace-topbar-left wrapper if present
+  const directExisting = Array.from(topbar.children || []).find(
+    (child) => child.classList && child.classList.contains('workspace-topbar-left')
+  );
+  let leftGroup = directExisting || topbar.querySelector('.workspace-topbar-left');
+  if (leftGroup) {
+    return leftGroup;
+  }
+
+  const titleEl = topbar.querySelector('.workspace-page-title');
+  if (titleEl) {
+    // Direct child of topbar: wrap cleanly without altering sibling order
+    if (titleEl.parentNode === topbar) {
+      leftGroup = document.createElement('div');
+      leftGroup.className = 'workspace-topbar-left';
+      topbar.insertBefore(leftGroup, titleEl);
+      leftGroup.appendChild(titleEl);
+      return leftGroup;
+    }
+
+    // Nested title inside another container: locate direct-child ancestor inside topbar
+    let topbarChild = titleEl.parentNode;
+    while (topbarChild && topbarChild.parentNode !== topbar) {
+      topbarChild = topbarChild.parentNode;
+    }
+
+    if (
+      topbarChild &&
+      topbarChild.parentNode === topbar &&
+      topbarChild.nodeType === 1 &&
+      !topbarChild.classList.contains('workspace-user-bar')
+    ) {
+      // Reuse existing direct-child title container to preserve sibling controls (e.g. #studio-save-status)
+      topbarChild.classList.add('workspace-topbar-left');
+      return topbarChild;
+    }
+
+    if (topbarChild && topbarChild.parentNode === topbar) {
+      leftGroup = document.createElement('div');
+      leftGroup.className = 'workspace-topbar-left';
+      topbar.insertBefore(leftGroup, topbarChild);
+      return leftGroup;
+    }
+  }
+
+  // Missing title or non-standard structure: create leftGroup safely before .workspace-user-bar
+  leftGroup = document.createElement('div');
+  leftGroup.className = 'workspace-topbar-left';
+  const userBar = Array.from(topbar.children || []).find(
+    (child) => child.classList && child.classList.contains('workspace-user-bar')
+  );
+  if (userBar && userBar.parentNode === topbar) {
+    topbar.insertBefore(leftGroup, userBar);
+  } else {
+    topbar.prepend(leftGroup);
+  }
+  return leftGroup;
+}
+
 export function initWorkspaceShell({ user, profile } = {}) {
   const sidebar = document.querySelector('.workspace-sidebar');
   const currentPath = window.location.pathname;
@@ -101,23 +163,15 @@ export function initWorkspaceShell({ user, profile } = {}) {
     sidebar.appendChild(footer);
   }
 
-  // Ensure mobile sidebar drawer toggle exists inside topbar
+  // Ensure mobile sidebar drawer toggle exists inside topbar cleanly & idempotently
   const topbar = document.querySelector('.workspace-topbar');
   if (topbar && sidebar) {
-    let leftGroup = topbar.querySelector('.workspace-topbar-left');
-    if (!leftGroup) {
-      const titleEl = topbar.querySelector('.workspace-page-title');
-      leftGroup = document.createElement('div');
-      leftGroup.className = 'workspace-topbar-left';
-      if (titleEl) {
-        topbar.insertBefore(leftGroup, titleEl);
-        leftGroup.appendChild(titleEl);
-      } else {
-        topbar.prepend(leftGroup);
-      }
-    }
+    const leftGroup = ensureTopbarLeftGroup(topbar);
 
-    let toggleBtn = document.getElementById('workspace-mobile-nav-btn');
+    let toggleBtn =
+      (leftGroup && leftGroup.querySelector('#workspace-mobile-nav-btn')) ||
+      document.getElementById('workspace-mobile-nav-btn');
+
     if (!toggleBtn) {
       toggleBtn = document.createElement('button');
       toggleBtn.id = 'workspace-mobile-nav-btn';
@@ -128,6 +182,11 @@ export function initWorkspaceShell({ user, profile } = {}) {
       toggleBtn.setAttribute('aria-controls', sidebar.id);
       toggleBtn.innerHTML =
         '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>';
+    } else {
+      toggleBtn.setAttribute('aria-controls', sidebar.id);
+    }
+
+    if (leftGroup && toggleBtn.parentNode !== leftGroup) {
       leftGroup.prepend(toggleBtn);
     }
 
@@ -141,32 +200,51 @@ export function initWorkspaceShell({ user, profile } = {}) {
     }
 
     const closeDrawer = () => {
-      sidebar.classList.remove('is-open');
-      backdrop.hidden = true;
-      toggleBtn.setAttribute('aria-expanded', 'false');
+      const liveSidebar = document.getElementById(sidebar.id) || sidebar;
+      const liveBackdrop = document.getElementById('workspace-sidebar-backdrop') || backdrop;
+      const liveToggle = document.getElementById('workspace-mobile-nav-btn') || toggleBtn;
+      if (liveSidebar) liveSidebar.classList.remove('is-open');
+      if (liveBackdrop) liveBackdrop.hidden = true;
+      if (liveToggle) liveToggle.setAttribute('aria-expanded', 'false');
     };
 
     if (toggleBtn.dataset.bound !== '1') {
       toggleBtn.dataset.bound = '1';
       toggleBtn.addEventListener('click', () => {
-        const open = !sidebar.classList.contains('is-open');
-        sidebar.classList.toggle('is-open', open);
-        backdrop.hidden = !open;
+        const liveSidebar = document.getElementById(sidebar.id) || sidebar;
+        const liveBackdrop = document.getElementById('workspace-sidebar-backdrop') || backdrop;
+        const open = !liveSidebar.classList.contains('is-open');
+        liveSidebar.classList.toggle('is-open', open);
+        liveBackdrop.hidden = !open;
         toggleBtn.setAttribute('aria-expanded', String(open));
       });
     }
 
     sidebar.querySelectorAll('a').forEach((link) => {
+      if (link.dataset.drawerBound === '1') return;
+      link.dataset.drawerBound = '1';
       link.addEventListener('click', closeDrawer);
     });
 
     if (backdrop.dataset.bound !== '1') {
       backdrop.dataset.bound = '1';
       backdrop.addEventListener('click', closeDrawer);
+    }
+
+    if (document.documentElement.dataset.ccDrawerEscBound !== '1') {
+      document.documentElement.dataset.ccDrawerEscBound = '1';
       document.addEventListener('keydown', (e) => {
-        if (e.key === 'Escape' && sidebar.classList.contains('is-open')) {
-          closeDrawer();
-          toggleBtn.focus();
+        if (e.key !== 'Escape') return;
+        const liveSidebar = document.querySelector('.workspace-sidebar');
+        const liveBackdrop = document.getElementById('workspace-sidebar-backdrop');
+        const liveToggle = document.getElementById('workspace-mobile-nav-btn');
+        if (liveSidebar && liveSidebar.classList.contains('is-open')) {
+          liveSidebar.classList.remove('is-open');
+          if (liveBackdrop) liveBackdrop.hidden = true;
+          if (liveToggle) {
+            liveToggle.setAttribute('aria-expanded', 'false');
+            liveToggle.focus();
+          }
         }
       });
     }
@@ -182,7 +260,7 @@ export function initWorkspaceShell({ user, profile } = {}) {
     headerName.title = label;
   }
 
-  // Wire all logout buttons cleanly
+  // Wire all logout buttons cleanly without duplicate listeners
   document.querySelectorAll('[data-logout-btn]').forEach((btn) => {
     if (btn.dataset.bound === '1') return;
     btn.dataset.bound = '1';

@@ -1,9 +1,10 @@
 /**
- * CareerCraft AI — Protected Route Guard, Fast Workspace Reveal & Cold-Start Recovery
+ * CareerCraft AI — Protected Route Guard, Fast Workspace Reveal & Typed Error Recovery
  * Guards all protected pages cleanly without blocking verified users behind backend cold starts:
  * - Resolves local Supabase session & verified email status immediately
  * - Reveals cached verified workspace in milliseconds while validating session & syncing in background
  * - On cache miss, validates auth user + resolves profile directly via RLS (~150-300ms)
+ * - Strictly separates auth/session, timeout, backend availability, profile initialization, and DOM rendering errors
  */
 
 import {
@@ -20,11 +21,14 @@ import { initWorkspaceShell } from './workspace-shell.js';
 
 let authListenerAttached = false;
 
-function withTimeout(promise, ms, label = 'Request timed out', signal = null) {
+function withTimeout(promise, ms, label = 'Request timed out', signal = null, stage = 'session_check') {
   let timerId = null;
   let onAbort = null;
   const guardPromise = new Promise((_, reject) => {
-    timerId = setTimeout(() => reject(new Error(label)), ms);
+    timerId = setTimeout(
+      () => reject(Object.assign(new Error(label), { code: 'REQUEST_TIMEOUT', isTimeout: true, stage })),
+      ms
+    );
     if (signal) {
       if (signal.aborted) {
         reject(Object.assign(new Error('Verification cancelled.'), { name: 'AbortError' }));
@@ -38,6 +42,74 @@ function withTimeout(promise, ms, label = 'Request timed out', signal = null) {
     if (timerId) clearTimeout(timerId);
     if (signal && onAbort) signal.removeEventListener('abort', onAbort);
   });
+}
+
+function sanitizeDiagnostic(err) {
+  const raw = err && (err.message || String(err));
+  if (!raw) return 'Unknown error';
+  return String(raw)
+    .replace(/Bearer\s+[A-Za-z0-9._-]+/gi, 'Bearer [REDACTED]')
+    .replace(/sb_(?:secret|publishable)_[A-Za-z0-9_-]+/gi, '[REDACTED_KEY]')
+    .slice(0, 240);
+}
+
+export function classifyRouteGuardError(err) {
+  if (err && err.name === 'AbortError') {
+    return {
+      category: 'cancelled',
+      title: 'Verification Cancelled',
+      message: 'Workspace verification was cancelled. Click Retry to reconnect.',
+      secondaryHref: '/login.html',
+      secondaryLabel: 'Back to Login',
+    };
+  }
+
+  if (err && (err.isTimeout || err.code === 'REQUEST_TIMEOUT')) {
+    return {
+      category: 'timeout',
+      title: 'Session Verification Timed Out',
+      message:
+        err.message ||
+        'Checking your session took longer than expected. Check your connection and click Retry.',
+      secondaryHref: '/login.html',
+      secondaryLabel: 'Back to Login',
+    };
+  }
+
+  if (err && err.code === 'WORKSPACE_RENDER_ERROR') {
+    return {
+      category: 'workspace_render',
+      title: 'Workspace Display Error',
+      message:
+        'Your account is signed in, but this page encountered a layout initialization problem. Click Retry to reload or return Home.',
+      secondaryHref: '/dashboard.html',
+      secondaryLabel: 'Return Home',
+    };
+  }
+
+  const msg = String((err && err.message) || '');
+  if (
+    (err && err.code === 'BACKEND_UNAVAILABLE') ||
+    (err && err.name === 'TypeError' && /fetch|network/i.test(msg))
+  ) {
+    return {
+      category: 'backend_unavailable',
+      title: 'Service Temporarily Unavailable',
+      message:
+        'Could not reach the authentication or workspace service. Your session is preserved — please retry shortly.',
+      secondaryHref: '/dashboard.html',
+      secondaryLabel: 'Return Home',
+    };
+  }
+
+  return {
+    category: 'unexpected',
+    title: 'Workspace Startup Issue',
+    message:
+      'An unexpected error interrupted loading this page. Your session remains active — please click Retry.',
+    secondaryHref: '/dashboard.html',
+    secondaryLabel: 'Return Home',
+  };
 }
 
 function attachGateCancelControl(loadingGate, controller) {
@@ -74,7 +146,12 @@ function updateGateStatus(loadingGate, message) {
   }
 }
 
-function renderGateError(loadingGate, title, message, showSignIn = true) {
+function renderGateError(
+  loadingGate,
+  title,
+  message,
+  { showSecondary = true, secondaryHref = '/login.html', secondaryLabel = 'Back to Login' } = {}
+) {
   if (!loadingGate) return;
   loadingGate.hidden = false;
   loadingGate.innerHTML = '';
@@ -104,12 +181,12 @@ function renderGateError(loadingGate, title, message, showSignIn = true) {
   retryBtn.addEventListener('click', () => window.location.reload());
   actions.appendChild(retryBtn);
 
-  if (showSignIn) {
-    const loginLink = document.createElement('a');
-    loginLink.href = '/login.html';
-    loginLink.className = 'btn btn-secondary';
-    loginLink.textContent = 'Back to Login';
-    actions.appendChild(loginLink);
+  if (showSecondary && secondaryHref) {
+    const altLink = document.createElement('a');
+    altLink.href = secondaryHref;
+    altLink.className = 'btn btn-secondary';
+    altLink.textContent = secondaryLabel;
+    actions.appendChild(altLink);
   }
 
   card.appendChild(heading);
@@ -141,6 +218,30 @@ function revealWorkspace(loadingGate, appShell, user, profile) {
   window.scrollTo({ top: 0, behavior: 'auto' });
 }
 
+function safeRevealWorkspace(loadingGate, appShell, user, profile) {
+  try {
+    revealWorkspace(loadingGate, appShell, user, profile);
+    return true;
+  } catch (renderErr) {
+    console.error('[CareerCraft] Workspace rendering failed:', {
+      path: window.location.pathname,
+      error: sanitizeDiagnostic(renderErr),
+    });
+    if (appShell) appShell.hidden = true;
+    const classified = classifyRouteGuardError(
+      Object.assign(new Error(renderErr && renderErr.message ? renderErr.message : 'Render error'), {
+        code: 'WORKSPACE_RENDER_ERROR',
+      })
+    );
+    renderGateError(loadingGate, classified.title, classified.message, {
+      showSecondary: true,
+      secondaryHref: classified.secondaryHref,
+      secondaryLabel: classified.secondaryLabel,
+    });
+    return false;
+  }
+}
+
 export async function enforceProtectedRoute() {
   const startedAt = typeof performance !== 'undefined' ? performance.now() : Date.now();
   const loadingGate = document.getElementById('auth-loading-gate');
@@ -162,14 +263,16 @@ export async function enforceProtectedRoute() {
       getSupabaseClient({ signal: gateController.signal, onSlowLoad: onSlowWake }),
       72000,
       'Loading authentication configuration timed out while waiting for the backend service. Please retry.',
-      gateController.signal
+      gateController.signal,
+      'config'
     );
 
     if (!supabase) {
       renderGateError(
         loadingGate,
         'Configuration Unavailable',
-        'Could not load Supabase configuration from the backend service. Please retry in a few seconds.'
+        'Could not load Supabase configuration from the backend service. Please retry in a few seconds.',
+        { showSecondary: true, secondaryHref: '/login.html', secondaryLabel: 'Back to Login' }
       );
       return null;
     }
@@ -178,7 +281,8 @@ export async function enforceProtectedRoute() {
       supabase.auth.getSession(),
       15000,
       'Checking your local session timed out.',
-      gateController.signal
+      gateController.signal,
+      'local_session'
     );
     const session = sessionData && sessionData.session;
 
@@ -195,7 +299,10 @@ export async function enforceProtectedRoute() {
     // Fast path for verified returning/navigating users with warm session profile cache
     if (sessionUser && isUserEmailVerified(sessionUser) && cachedProfile) {
       subscribeAuthEvents(supabase);
-      revealWorkspace(loadingGate, appShell, sessionUser, cachedProfile);
+      const revealed = safeRevealWorkspace(loadingGate, appShell, sessionUser, cachedProfile);
+      if (!revealed) {
+        return null;
+      }
       recordAuthTiming(
         'route_guard_fast_ms',
         (typeof performance !== 'undefined' ? performance.now() : Date.now()) - startedAt
@@ -229,6 +336,14 @@ export async function enforceProtectedRoute() {
             clearCachedWorkspaceProfile();
             sessionStorage.setItem('cc_pending_verification_email', liveUser.email || '');
             window.location.replace('/verify-email.html');
+            return;
+          }
+          if (synced && !synced.errorStatus && synced.id) {
+            try {
+              initWorkspaceShell({ user: liveUser, profile: synced });
+            } catch (bgRenderErr) {
+              console.warn('[CareerCraft] Non-fatal workspace header refresh issue:', sanitizeDiagnostic(bgRenderErr));
+            }
           }
         })
         .catch(() => {});
@@ -243,7 +358,8 @@ export async function enforceProtectedRoute() {
       supabase.auth.getUser(),
       20000,
       'Verifying your account with Supabase Auth timed out.',
-      gateController.signal
+      gateController.signal,
+      'supabase_auth'
     );
     const user = userData && userData.user;
 
@@ -268,7 +384,8 @@ export async function enforceProtectedRoute() {
       }),
       72000,
       'Loading your workspace profile timed out. Please retry.',
-      gateController.signal
+      gateController.signal,
+      'profile_resolution'
     );
 
     if (profile && profile.cancelled) {
@@ -304,18 +421,28 @@ export async function enforceProtectedRoute() {
               ? 'Profile Initialization Issue'
               : profile.errorStatus === 403
                 ? 'Account Access Restricted'
-                : 'Workspace Connection Issue';
+                : profile.errorStatus >= 500 || profile.errorCode === 'network_error'
+                  ? 'Backend Service Unavailable'
+                  : 'Profile Loading Issue';
       renderGateError(
         loadingGate,
         errorTitle,
         profile.message ||
-          'We verified your identity, but could not load your workspace profile.'
+          'We verified your identity, but could not load your workspace profile.',
+        {
+          showSecondary: true,
+          secondaryHref: profile.errorStatus >= 500 ? '/dashboard.html' : '/login.html',
+          secondaryLabel: profile.errorStatus >= 500 ? 'Return Home' : 'Back to Login',
+        }
       );
       return null;
     }
 
     subscribeAuthEvents(supabase);
-    revealWorkspace(loadingGate, appShell, user, profile);
+    const revealed = safeRevealWorkspace(loadingGate, appShell, user, profile);
+    if (!revealed) {
+      return null;
+    }
     recordAuthTiming(
       'route_guard_cold_ms',
       (typeof performance !== 'undefined' ? performance.now() : Date.now()) - startedAt
@@ -323,20 +450,16 @@ export async function enforceProtectedRoute() {
 
     return { supabase, session, user, profile };
   } catch (err) {
-    if (err && err.name === 'AbortError') {
-      renderGateError(
-        loadingGate,
-        'Verification Cancelled',
-        'Workspace verification was cancelled. Click Retry to reconnect.'
-      );
-      return null;
-    }
-    renderGateError(
-      loadingGate,
-      'Session Verification Timed Out',
-      (err && err.message) ||
-        'Could not complete session verification. Check your connection and retry.'
-    );
+    const classified = classifyRouteGuardError(err);
+    console.error(`[CareerCraft] Route guard (${classified.category}):`, {
+      path: window.location.pathname,
+      error: sanitizeDiagnostic(err),
+    });
+    renderGateError(loadingGate, classified.title, classified.message, {
+      showSecondary: true,
+      secondaryHref: classified.secondaryHref,
+      secondaryLabel: classified.secondaryLabel,
+    });
     return null;
   }
 }
