@@ -31,9 +31,9 @@ class TestUiRedesign(unittest.TestCase):
         header_match = re.search(r'<header class="site-header">(.*?)</header>', html, re.DOTALL)
         self.assertIsNotNone(header_match)
         header_html = header_match.group(1)
-        self.assertIn('href="/login.html"', header_html)
+        self.assertIn('href="/login"', header_html)
         self.assertIn("Sign In", header_html)
-        self.assertIn('href="/register.html"', header_html)
+        self.assertIn('href="/register"', header_html)
         self.assertIn("Get Started", header_html)
         self.assertNotIn("Free Access", header_html)
 
@@ -60,9 +60,9 @@ class TestUiRedesign(unittest.TestCase):
         self.assertIsNotNone(footer_match)
         footer_html = footer_match.group(1)
         self.assertIn("CareerCraft AI.", footer_html)
-        self.assertIn('href="/privacy.html"', footer_html)
-        self.assertIn('href="/terms.html"', footer_html)
-        self.assertIn('href="/about.html#contact"', footer_html)
+        self.assertIn('href="/privacy"', footer_html)
+        self.assertIn('href="/terms"', footer_html)
+        self.assertIn('href="/about#contact"', footer_html)
 
     def test_about_contact_anchor_exists(self) -> None:
         about_html = _read("about.html")

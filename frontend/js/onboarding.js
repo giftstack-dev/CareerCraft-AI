@@ -776,7 +776,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             return;
           }
           showAlert(alertBox, 'Onboarding complete! Redirecting to your workspace dashboard...', 'success');
-          setTimeout(() => window.location.replace('/dashboard.html'), 600);
+          setTimeout(() => window.location.replace('/dashboard'), 600);
         } finally {
           if (submitBtn) {
             submitBtn.disabled = false;
@@ -817,7 +817,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         skipBtn.disabled = false;
         return;
       }
-      window.location.replace('/dashboard.html');
+      window.location.replace('/dashboard');
     });
   }
 

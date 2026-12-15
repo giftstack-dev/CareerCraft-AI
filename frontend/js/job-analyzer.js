@@ -212,12 +212,12 @@ document.addEventListener('DOMContentLoaded', async () => {
             },
           }),
           el('a', {
-            href: `/application-studio.html?job=${encodeURIComponent(selectedJob.id)}`,
+            href: `/applications/new?job=${encodeURIComponent(selectedJob.id)}`,
             className: 'btn btn-secondary btn-sm',
             textContent: 'Generate Application',
           }),
           el('a', {
-            href: `/interview-prep.html?job=${encodeURIComponent(selectedJob.id)}`,
+            href: `/interviews?job=${encodeURIComponent(selectedJob.id)}`,
             className: 'btn btn-secondary btn-sm',
             textContent: 'Interview Prep',
           }),

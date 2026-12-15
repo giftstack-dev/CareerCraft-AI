@@ -146,12 +146,13 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   function updateUrlAndHeader() {
     const nextUrl = new URL(window.location.href);
+    const cleanPathname = nextUrl.pathname === '/application-studio.html' ? '/applications/new' : nextUrl.pathname;
     if (state.applicationId) {
       nextUrl.searchParams.set('app', state.applicationId);
     }
     nextUrl.searchParams.set('stage', String(state.stage));
     nextUrl.searchParams.delete('new');
-    window.history.replaceState({}, '', `${nextUrl.pathname}?${nextUrl.searchParams.toString()}`);
+    window.history.replaceState({}, '', `${cleanPathname}?${nextUrl.searchParams.toString()}`);
 
     const roleTitle = (state.job && state.job.job_title) || (state.application && state.application.job_title) || '';
     const compName = (state.job && state.job.company_name) || (state.application && state.application.company_name) || '';
@@ -433,7 +434,7 @@ document.addEventListener('DOMContentLoaded', async () => {
               el('p', { className: 'card-text', style: 'margin-top: 0.35rem;', textContent: profile.professional_summary }),
             ]),
             el('div', { className: 'record-item-actions' }, [
-              el('a', { href: '/profile.html', className: 'btn btn-secondary btn-sm', textContent: 'Edit Full Profile' }),
+              el('a', { href: '/profile', className: 'btn btn-secondary btn-sm', textContent: 'Edit Full Profile' }),
             ]),
           ])
         );
@@ -461,7 +462,7 @@ document.addEventListener('DOMContentLoaded', async () => {
           textContent: 'Choose & Parse CV File',
           onClick: () => fileInput.click(),
         }),
-        el('a', { href: '/cv-upload.html', className: 'btn btn-secondary btn-sm', textContent: 'Open Full CV Importer' }),
+        el('a', { href: '/my-cvs', className: 'btn btn-secondary btn-sm', textContent: 'Open Full CV Importer' }),
       ]),
     ]);
 
@@ -531,7 +532,7 @@ document.addEventListener('DOMContentLoaded', async () => {
           ]),
           el('div', { style: 'display: flex; flex-wrap: wrap; gap: 0.5rem;' }, [
             confirmBtn,
-            el('a', { href: `/cv-upload.html`, className: 'btn btn-secondary btn-sm', textContent: 'Edit All Sections in Full Importer' }),
+            el('a', { href: '/my-cvs', className: 'btn btn-secondary btn-sm', textContent: 'Edit All Sections in Full Importer' }),
           ]),
         ])
       );
@@ -657,7 +658,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     card.appendChild(
       el('div', { style: 'display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0.75rem;' }, [
-        el('a', { href: '/profile.html', className: 'btn btn-secondary', textContent: 'Review Full Career Profile' }),
+        el('a', { href: '/profile', className: 'btn btn-secondary', textContent: 'Review Full Career Profile' }),
         continueBtn,
       ])
     );
@@ -923,7 +924,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             ]),
             el('div', { style: 'display: flex; gap: 0.5rem; flex-wrap: wrap;' }, [
               recheckBtn,
-              el('a', { href: '/profile.html', className: 'btn btn-secondary btn-sm', textContent: 'Add Missing Evidence in Profile' }),
+              el('a', { href: '/profile', className: 'btn btn-secondary btn-sm', textContent: 'Add Missing Evidence in Profile' }),
             ]),
           ]),
           el('div', { className: 'progress-track', style: 'margin-bottom: 0.65rem;' }, [
@@ -1596,7 +1597,7 @@ document.addEventListener('DOMContentLoaded', async () => {
           el('div', { className: 'record-item-actions' }, [
             pdfBtn,
             docxBtn,
-            el('a', { href: `/documents.html?doc=${encodeURIComponent(doc.id)}`, className: 'btn btn-secondary btn-sm', textContent: 'Library' }),
+            el('a', { href: `/documents?doc=${encodeURIComponent(doc.id)}`, className: 'btn btn-secondary btn-sm', textContent: 'Library' }),
           ]),
         ])
       );
@@ -1643,7 +1644,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       }
     });
 
-    const interviewHref = `/interview-prep.html?${new URLSearchParams({
+    const interviewHref = `/interviews?${new URLSearchParams({
       ...(job.id ? { job: job.id } : {}),
       ...(state.applicationId ? { app: state.applicationId } : {}),
     }).toString()}`;
@@ -1678,7 +1679,7 @@ document.addEventListener('DOMContentLoaded', async () => {
           el('div', { style: 'display: flex; flex-wrap: wrap; gap: 0.5rem;' }, [
             markAppliedBtn,
             el('a', { href: interviewHref, className: 'btn btn-secondary', textContent: 'Prepare for Interview' }),
-            el('a', { href: '/applications.html', className: 'btn btn-secondary', textContent: 'Open Application Tracker' }),
+            el('a', { href: '/applications', className: 'btn btn-secondary', textContent: 'Open Application Tracker' }),
           ]),
         ]),
       ])

@@ -82,42 +82,42 @@ def compute_profile_completion(
                 (profile.get("full_name") or "").strip()
                 and ((profile.get("professional_title") or "").strip() or (profile.get("country") or "").strip())
             ),
-            "action_href": "/profile.html#personal",
+            "action_href": "/profile#personal",
             "suggestion": "Add your professional title and country/city so documents include complete contact headers.",
         },
         {
             "key": "professional_summary",
             "label": "Professional summary & objective",
             "completed": bool((profile.get("professional_summary") or "").strip()),
-            "action_href": "/profile.html#summary",
+            "action_href": "/profile#summary",
             "suggestion": "Write a concise professional summary describing your core strengths and target roles.",
         },
         {
             "key": "experience",
             "label": "Work experience",
             "completed": len(experience) > 0,
-            "action_href": "/profile.html#experience",
+            "action_href": "/profile#experience",
             "suggestion": "Add at least one work, internship, or volunteering experience with responsibilities.",
         },
         {
             "key": "education",
             "label": "Education history",
             "completed": len(education) > 0,
-            "action_href": "/profile.html#education",
+            "action_href": "/profile#education",
             "suggestion": "Add your academic qualifications, degree, or training background.",
         },
         {
             "key": "skills",
             "label": "Confirmed skills",
             "completed": len(skills) >= 3,
-            "action_href": "/profile.html#skills",
+            "action_href": "/profile#skills",
             "suggestion": "Add at least 3 technical, soft, or tool skills for accurate job compatibility matching.",
         },
         {
             "key": "projects",
             "label": "Projects or certifications",
             "completed": len(projects) > 0 or len(certifications) > 0,
-            "action_href": "/profile.html#projects",
+            "action_href": "/profile#projects",
             "suggestion": "Add a project or certification to strengthen evidence for tailored CVs and interviews.",
         },
     ]

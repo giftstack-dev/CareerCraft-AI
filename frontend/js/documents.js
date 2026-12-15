@@ -92,7 +92,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         el('div', { className: 'empty-state' }, [
           el('p', { className: 'card-text', textContent: 'No documents match your filters yet.' }),
           el('div', { style: 'margin-top: 0.75rem;' }, [
-            el('a', { href: '/application-studio.html', className: 'btn btn-secondary btn-sm', textContent: 'Create in Application Studio' }),
+            el('a', { href: '/applications/new', className: 'btn btn-secondary btn-sm', textContent: 'Create in Application Studio' }),
           ]),
         ])
       );

@@ -194,14 +194,14 @@ function redirectAfterVerifiedAuth(profile, alertBox, nextUrl = '') {
       window.location.replace(nextUrl);
       return true;
     }
-    window.location.replace('/dashboard.html');
+    window.location.replace('/dashboard');
     return true;
   }
   if (status === 'in_progress' && profile.onboarding_step) {
-    window.location.replace(`/onboarding.html?step=${encodeURIComponent(profile.onboarding_step)}`);
+    window.location.replace(`/onboarding?step=${encodeURIComponent(profile.onboarding_step)}`);
     return true;
   }
-  window.location.replace('/onboarding.html');
+  window.location.replace('/onboarding');
   return true;
 }
 
@@ -238,7 +238,7 @@ function initGoogleOAuthButton(alertBox, params) {
         sessionStorage.removeItem(OAUTH_NEXT_KEY);
       }
 
-      const redirectTo = `${window.location.origin}/auth-callback.html`;
+      const redirectTo = `${window.location.origin}/auth-callback`;
       const { error } = await supabase.auth.signInWithOAuth({
         provider: 'google',
         options: {
@@ -387,7 +387,7 @@ async function initAuthCallbackPage() {
 
     if (!isUserEmailVerified(user)) {
       sessionStorage.setItem(PENDING_EMAIL_KEY, user.email || '');
-      window.location.replace('/verify-email.html');
+      window.location.replace('/verify-email');
       return;
     }
 
@@ -403,7 +403,7 @@ async function initAuthCallbackPage() {
     });
     if (profile && profile.errorStatus === 403 && profile.errorCode === 'email_not_verified') {
       sessionStorage.setItem(PENDING_EMAIL_KEY, user.email || '');
-      window.location.replace('/verify-email.html');
+      window.location.replace('/verify-email');
       return;
     }
     if (profile && profile.errorStatus) {
@@ -516,7 +516,7 @@ function initRegisterPage() {
         return;
       }
 
-      const emailRedirectTo = `${window.location.origin}/verify-email.html`;
+      const emailRedirectTo = `${window.location.origin}/verify-email`;
       const { data, error } = await supabase.auth.signUp({
         email,
         password,
@@ -557,7 +557,7 @@ function initRegisterPage() {
         RESEND_COOLDOWN_UNTIL_KEY,
         String(Date.now() + DEFAULT_EMAIL_COOLDOWN_SEC * 1000)
       );
-      window.location.replace('/verify-email.html?sent=1');
+      window.location.replace('/verify-email?sent=1');
     } catch (err) {
       showAlert(alertBox, formatAuthErrorMessage(err, 'registration'), 'error');
     } finally {
@@ -625,7 +625,7 @@ function initVerifyEmailPage() {
           type: 'signup',
           email,
           options: {
-            emailRedirectTo: `${window.location.origin}/verify-email.html`,
+            emailRedirectTo: `${window.location.origin}/verify-email`,
           },
         });
 
@@ -861,7 +861,7 @@ function initLoginPage() {
             'Your email address has not been verified yet. Redirecting to the email verification page...',
             'error'
           );
-          window.location.href = '/verify-email.html';
+          window.location.href = '/verify-email';
           return;
         }
         if (isRateLimitError(error)) {
@@ -889,7 +889,7 @@ function initLoginPage() {
         sessionStorage.setItem(PENDING_EMAIL_KEY, email);
         await client.auth.signOut().catch(() => {});
         showAlert(alertBox, 'Please verify your email address before signing in.', 'error');
-        window.location.href = '/verify-email.html';
+        window.location.href = '/verify-email';
         return;
       }
 
@@ -898,7 +898,7 @@ function initLoginPage() {
 
       if (profile && profile.errorStatus === 403 && profile.errorCode === 'email_not_verified') {
         sessionStorage.setItem(PENDING_EMAIL_KEY, email);
-        window.location.replace('/verify-email.html');
+        window.location.replace('/verify-email');
         return;
       }
       if (profile && profile.errorStatus) {
@@ -1005,7 +1005,7 @@ function initForgotPasswordPage() {
       }
 
       const { error } = await supabase.auth.resetPasswordForEmail(email, {
-        redirectTo: `${window.location.origin}/reset-password.html`,
+        redirectTo: `${window.location.origin}/reset-password`,
       });
 
       if (error) {
@@ -1096,7 +1096,7 @@ function initResetPasswordPage() {
       clearCachedWorkspaceProfile();
       sessionStorage.removeItem(RESET_COOLDOWN_UNTIL_KEY);
       await supabase.auth.signOut();
-      window.location.replace('/login.html?reset=success');
+      window.location.replace('/login?reset=success');
     } catch {
       showAlert(alertBox, 'Network error while updating password.', 'error');
     } finally {

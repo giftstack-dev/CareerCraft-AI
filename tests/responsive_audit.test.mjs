@@ -12,7 +12,7 @@ const ROOT_DIR = path.resolve(import.meta.dirname, '..');
 const FRONTEND_DIR = path.join(ROOT_DIR, 'frontend');
 const CSS_DIR = path.join(FRONTEND_DIR, 'css');
 
-function installDomGlobals(html, url = 'https://yourcareercraft.netlify.app/dashboard.html', innerWidth = 375) {
+function installDomGlobals(html, url = 'https://yourcareercraft.netlify.app/dashboard', innerWidth = 375) {
   const dom = new JSDOM(html, { url });
   const { window } = dom;
   Object.defineProperty(window, 'innerWidth', { configurable: true, writable: true, value: innerWidth });
@@ -133,7 +133,7 @@ test('All CSS stylesheets have balanced braces and include required responsive, 
 
 test('Workspace drawer locks background scroll, exposes close button, restores focus, and releases on desktop resize', () => {
   const html = fs.readFileSync(path.join(FRONTEND_DIR, 'dashboard.html'), 'utf8');
-  const { document, rawWindow } = installDomGlobals(html, 'https://yourcareercraft.netlify.app/dashboard.html', 375);
+  const { document, rawWindow } = installDomGlobals(html, 'https://yourcareercraft.netlify.app/dashboard', 375);
 
   document.getElementById('auth-loading-gate')?.remove();
   document.getElementById('protected-app-shell').hidden = false;
@@ -168,7 +168,7 @@ test('Workspace drawer locks background scroll, exposes close button, restores f
 
 test('Public mobile drawer toggles cc-drawer-open and releases on Escape and desktop resize', () => {
   const html = fs.readFileSync(path.join(FRONTEND_DIR, 'features.html'), 'utf8');
-  const { document, rawWindow } = installDomGlobals(html, 'https://yourcareercraft.netlify.app/features.html', 390);
+  const { document, rawWindow } = installDomGlobals(html, 'https://yourcareercraft.netlify.app/features', 390);
 
   initMobileNavigation();
   const toggleBtn = document.getElementById('mobile-menu-toggle');
@@ -194,7 +194,7 @@ test('Application Studio updates compact mobile stage indicator and preserves us
   const html = fs.readFileSync(path.join(FRONTEND_DIR, 'application-studio.html'), 'utf8');
   const { document, rawWindow, window } = installDomGlobals(
     html,
-    'https://yourcareercraft.netlify.app/application-studio.html?new=1',
+    'https://yourcareercraft.netlify.app/applications/new?new=1',
     360
   );
 

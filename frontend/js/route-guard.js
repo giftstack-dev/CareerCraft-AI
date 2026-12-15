@@ -59,7 +59,7 @@ export function classifyRouteGuardError(err) {
       category: 'cancelled',
       title: 'Verification Cancelled',
       message: 'Workspace verification was cancelled. Click Retry to reconnect.',
-      secondaryHref: '/login.html',
+      secondaryHref: '/login',
       secondaryLabel: 'Back to Login',
     };
   }
@@ -71,7 +71,7 @@ export function classifyRouteGuardError(err) {
       message:
         err.message ||
         'Checking your session took longer than expected. Check your connection and click Retry.',
-      secondaryHref: '/login.html',
+      secondaryHref: '/login',
       secondaryLabel: 'Back to Login',
     };
   }
@@ -82,7 +82,7 @@ export function classifyRouteGuardError(err) {
       title: 'Workspace Display Error',
       message:
         'Your account is signed in, but this page encountered a layout initialization problem. Click Retry to reload or return Home.',
-      secondaryHref: '/dashboard.html',
+      secondaryHref: '/dashboard',
       secondaryLabel: 'Return Home',
     };
   }
@@ -97,7 +97,7 @@ export function classifyRouteGuardError(err) {
       title: 'Service Temporarily Unavailable',
       message:
         'Could not reach the authentication or workspace service. Your session is preserved — please retry shortly.',
-      secondaryHref: '/dashboard.html',
+      secondaryHref: '/dashboard',
       secondaryLabel: 'Return Home',
     };
   }
@@ -107,7 +107,7 @@ export function classifyRouteGuardError(err) {
     title: 'Workspace Startup Issue',
     message:
       'An unexpected error interrupted loading this page. Your session remains active — please click Retry.',
-    secondaryHref: '/dashboard.html',
+    secondaryHref: '/dashboard',
     secondaryLabel: 'Return Home',
   };
 }
@@ -150,7 +150,7 @@ function renderGateError(
   loadingGate,
   title,
   message,
-  { showSecondary = true, secondaryHref = '/login.html', secondaryLabel = 'Back to Login' } = {}
+  { showSecondary = true, secondaryHref = '/login', secondaryLabel = 'Back to Login' } = {}
 ) {
   if (!loadingGate) return;
   loadingGate.hidden = false;
@@ -201,7 +201,7 @@ function subscribeAuthEvents(supabase) {
   supabase.auth.onAuthStateChange((event) => {
     if (event === 'SIGNED_OUT') {
       clearCachedWorkspaceProfile();
-      window.location.replace('/login.html?logged_out=1');
+      window.location.replace('/login?logged_out=1');
     }
   });
 }
@@ -272,7 +272,7 @@ export async function enforceProtectedRoute() {
         loadingGate,
         'Configuration Unavailable',
         'Could not load Supabase configuration from the backend service. Please retry in a few seconds.',
-        { showSecondary: true, secondaryHref: '/login.html', secondaryLabel: 'Back to Login' }
+        { showSecondary: true, secondaryHref: '/login', secondaryLabel: 'Back to Login' }
       );
       return null;
     }
@@ -289,7 +289,7 @@ export async function enforceProtectedRoute() {
     if (sessionError || !session) {
       clearCachedWorkspaceProfile();
       const nextPath = encodeURIComponent(window.location.pathname + window.location.search);
-      window.location.replace(`/login.html?next=${nextPath}`);
+      window.location.replace(`/login?next=${nextPath}`);
       return null;
     }
 
@@ -316,26 +316,26 @@ export async function enforceProtectedRoute() {
           if (userErr || !liveUser) {
             clearCachedWorkspaceProfile();
             await supabase.auth.signOut().catch(() => {});
-            window.location.replace('/session-expired.html');
+            window.location.replace('/session-expired');
             return;
           }
           if (!isUserEmailVerified(liveUser)) {
             clearCachedWorkspaceProfile();
             sessionStorage.setItem('cc_pending_verification_email', liveUser.email || '');
-            window.location.replace('/verify-email.html');
+            window.location.replace('/verify-email');
             return;
           }
           const synced = await syncUserProfile(session, liveUser, { timeoutMs: 65000 });
           if (synced && synced.errorStatus === 401) {
             clearCachedWorkspaceProfile();
             await supabase.auth.signOut().catch(() => {});
-            window.location.replace('/session-expired.html');
+            window.location.replace('/session-expired');
             return;
           }
           if (synced && synced.errorStatus === 403 && synced.errorCode === 'email_not_verified') {
             clearCachedWorkspaceProfile();
             sessionStorage.setItem('cc_pending_verification_email', liveUser.email || '');
-            window.location.replace('/verify-email.html');
+            window.location.replace('/verify-email');
             return;
           }
           if (synced && !synced.errorStatus && synced.id) {
@@ -366,14 +366,14 @@ export async function enforceProtectedRoute() {
     if (userError || !user) {
       clearCachedWorkspaceProfile();
       await supabase.auth.signOut().catch(() => {});
-      window.location.replace('/session-expired.html');
+      window.location.replace('/session-expired');
       return null;
     }
 
     if (!isUserEmailVerified(user)) {
       clearCachedWorkspaceProfile();
       sessionStorage.setItem('cc_pending_verification_email', user.email || '');
-      window.location.replace('/verify-email.html');
+      window.location.replace('/verify-email');
       return null;
     }
 
@@ -400,14 +400,14 @@ export async function enforceProtectedRoute() {
     if (profile && profile.errorStatus === 401) {
       clearCachedWorkspaceProfile();
       await supabase.auth.signOut().catch(() => {});
-      window.location.replace('/session-expired.html');
+      window.location.replace('/session-expired');
       return null;
     }
 
     if (profile && profile.errorStatus === 403 && profile.errorCode === 'email_not_verified') {
       clearCachedWorkspaceProfile();
       sessionStorage.setItem('cc_pending_verification_email', user.email || '');
-      window.location.replace('/verify-email.html');
+      window.location.replace('/verify-email');
       return null;
     }
 
@@ -431,7 +431,7 @@ export async function enforceProtectedRoute() {
           'We verified your identity, but could not load your workspace profile.',
         {
           showSecondary: true,
-          secondaryHref: profile.errorStatus >= 500 ? '/dashboard.html' : '/login.html',
+          secondaryHref: profile.errorStatus >= 500 ? '/dashboard' : '/login',
           secondaryLabel: profile.errorStatus >= 500 ? 'Return Home' : 'Back to Login',
         }
       );

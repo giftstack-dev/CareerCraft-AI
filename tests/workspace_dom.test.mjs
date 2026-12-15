@@ -12,19 +12,19 @@ const ROOT_DIR = path.resolve(import.meta.dirname, '..');
 const FRONTEND_DIR = path.join(ROOT_DIR, 'frontend');
 
 const PROTECTED_PAGES = [
-  'dashboard.html',
-  'applications.html',
-  'application-studio.html',
-  'profile.html',
-  'cv-upload.html',
-  'documents.html',
-  'interview-prep.html',
-  'settings.html',
-  'job-analyzer.html',
-  'onboarding.html',
+  { file: 'dashboard.html', route: '/dashboard' },
+  { file: 'applications.html', route: '/applications' },
+  { file: 'application-studio.html', route: '/applications/new' },
+  { file: 'profile.html', route: '/profile' },
+  { file: 'cv-upload.html', route: '/my-cvs' },
+  { file: 'documents.html', route: '/documents' },
+  { file: 'interview-prep.html', route: '/interviews' },
+  { file: 'settings.html', route: '/settings' },
+  { file: 'job-analyzer.html', route: '/job-analyzer' },
+  { file: 'onboarding.html', route: '/onboarding' },
 ];
 
-function installDomGlobals(html, url = 'https://yourcareercraft.netlify.app/dashboard.html') {
+function installDomGlobals(html, url = 'https://yourcareercraft.netlify.app/dashboard') {
   const dom = new JSDOM(html, { url });
   const { window } = dom;
   const parsed = new URL(url);
@@ -75,14 +75,14 @@ function installDomGlobals(html, url = 'https://yourcareercraft.netlify.app/dash
 const { initWorkspaceShell } = await import('../frontend/js/workspace-shell.js');
 const { classifyRouteGuardError, enforceProtectedRoute } = await import('../frontend/js/route-guard.js');
 
-test('Topbar DOM initialization across all 10 protected HTML pages (direct + nested titles)', () => {
-  for (const page of PROTECTED_PAGES) {
-    const html = fs.readFileSync(path.join(FRONTEND_DIR, page), 'utf8');
-    const { document } = installDomGlobals(html, `https://yourcareercraft.netlify.app/${page}`);
+test('Topbar DOM initialization across all 10 protected pages (direct + nested titles)', () => {
+  for (const { file, route } of PROTECTED_PAGES) {
+    const html = fs.readFileSync(path.join(FRONTEND_DIR, file), 'utf8');
+    const { document } = installDomGlobals(html, `https://yourcareercraft.netlify.app${route}`);
 
     assert.doesNotThrow(
       () => initWorkspaceShell({ user: { id: 'u1', email: 'ada@example.com' }, profile: { full_name: 'Ada Lovelace' } }),
-      `Failed on ${page}`
+      `Failed on ${file}`
     );
 
     const topbar = document.querySelector('.workspace-topbar');
@@ -91,16 +91,16 @@ test('Topbar DOM initialization across all 10 protected HTML pages (direct + nes
     const titleEl = topbar.querySelector('.workspace-page-title');
     const links = document.querySelectorAll('.workspace-sidebar a.sidebar-link');
 
-    assert.ok(leftGroup, `${page}: .workspace-topbar-left created`);
-    assert.equal(leftGroup.parentNode, topbar, `${page}: leftGroup is direct child of topbar`);
-    assert.ok(toggleBtn, `${page}: mobile nav toggle exists`);
-    assert.equal(toggleBtn.parentNode, leftGroup, `${page}: toggleBtn lives in leftGroup`);
-    assert.ok(titleEl, `${page}: title exists`);
-    assert.ok(leftGroup.contains(titleEl), `${page}: title remains inside leftGroup`);
-    assert.equal(links.length, 6, `${page}: consolidated 6 nav links rendered`);
+    assert.ok(leftGroup, `${file}: .workspace-topbar-left created`);
+    assert.equal(leftGroup.parentNode, topbar, `${file}: leftGroup is direct child of topbar`);
+    assert.ok(toggleBtn, `${file}: mobile nav toggle exists`);
+    assert.equal(toggleBtn.parentNode, leftGroup, `${file}: toggleBtn lives in leftGroup`);
+    assert.ok(titleEl, `${file}: title exists`);
+    assert.ok(leftGroup.contains(titleEl), `${file}: title remains inside leftGroup`);
+    assert.equal(links.length, 6, `${file}: consolidated 6 nav links rendered`);
     assert.equal(document.getElementById('header-user-name').textContent, 'Ada Lovelace');
 
-    if (page === 'application-studio.html') {
+    if (file === 'application-studio.html') {
       const saveStatus = document.getElementById('studio-save-status');
       assert.ok(saveStatus, 'application-studio preserves #studio-save-status');
       assert.ok(leftGroup.contains(saveStatus), 'saveStatus remains sibling inside topbar-left');
@@ -163,7 +163,7 @@ test('Topbar handles deeply nested title, missing title, and existing .workspace
 
 test('Repeated initWorkspaceShell is idempotent and mobile drawer toggles cleanly without duplicate listeners', () => {
   const html = fs.readFileSync(path.join(FRONTEND_DIR, 'application-studio.html'), 'utf8');
-  const { document, window } = installDomGlobals(html, 'https://yourcareercraft.netlify.app/application-studio.html?new=1');
+  const { document, window } = installDomGlobals(html, 'https://yourcareercraft.netlify.app/applications/new?new=1');
 
   initWorkspaceShell({ user: { id: 'u1', email: 'ada@example.com' }, profile: { full_name: 'Ada Lovelace' } });
   initWorkspaceShell({ user: { id: 'u1', email: 'ada@example.com' }, profile: { full_name: 'Ada Lovelace (Updated)' } });
@@ -208,7 +208,7 @@ test('Route guard error classification separates timeout, render, backend unavai
 
 test('Route guard fast cached reveal + background revalidation updates UI without DOM corruption', async () => {
   const html = fs.readFileSync(path.join(FRONTEND_DIR, 'application-studio.html'), 'utf8');
-  const { document, navCalls } = installDomGlobals(html, 'https://yourcareercraft.netlify.app/application-studio.html?new=1');
+  const { document, navCalls } = installDomGlobals(html, 'https://yourcareercraft.netlify.app/applications/new?new=1');
 
   let clearCalled = 0;
   let syncCalled = 0;
@@ -257,7 +257,7 @@ test('Route guard fast cached reveal + background revalidation updates UI withou
 
 test('Route guard handles expired session by redirecting cleanly and clearing cache', async () => {
   const html = fs.readFileSync(path.join(FRONTEND_DIR, 'dashboard.html'), 'utf8');
-  const { navCalls } = installDomGlobals(html, 'https://yourcareercraft.netlify.app/dashboard.html');
+  const { navCalls } = installDomGlobals(html, 'https://yourcareercraft.netlify.app/dashboard');
 
   let clearCalled = 0;
   let signedOut = 0;
@@ -287,12 +287,12 @@ test('Route guard handles expired session by redirecting cleanly and clearing ca
   assert.equal(ctx, null);
   assert.equal(clearCalled, 1);
   assert.equal(signedOut, 1);
-  assert.deepEqual(navCalls, ['/session-expired.html']);
+  assert.deepEqual(navCalls, ['/session-expired']);
 });
 
 test('Route guard never labels workspace DOM render errors as timeouts and preserves valid session', async () => {
   const html = fs.readFileSync(path.join(FRONTEND_DIR, 'application-studio.html'), 'utf8');
-  const { document, navCalls } = installDomGlobals(html, 'https://yourcareercraft.netlify.app/application-studio.html?new=1');
+  const { document, navCalls } = installDomGlobals(html, 'https://yourcareercraft.netlify.app/applications/new?new=1');
 
   // Force a DOM error inside revealWorkspace -> initWorkspaceShell
   const origQuerySelector = document.querySelector.bind(document);
@@ -348,20 +348,20 @@ test('Route guard never labels workspace DOM render errors as timeouts and prese
   assert.ok(gateHeading);
   assert.equal(gateHeading.textContent, 'Workspace Display Error');
   assert.notEqual(gateHeading.textContent, 'Session Verification Timed Out');
-  assert.ok(document.querySelector('#auth-loading-gate a[href="/dashboard.html"]'), 'Offers Return Home recovery link');
+  assert.ok(document.querySelector('#auth-loading-gate a[href="/dashboard"]'), 'Offers Return Home recovery link');
 });
 
 test('End-to-end 6-stage Application Workspace (?new=1 and ?app=<id> resume) inside JSDOM', async () => {
-  // Verify New Application CTA on dashboard.html and applications.html links to /application-studio.html?new=1
+  // Verify New Application CTA on dashboard.html and applications.html links to /applications/new?new=1
   const dashHtml = fs.readFileSync(path.join(FRONTEND_DIR, 'dashboard.html'), 'utf8');
   const appsHtml = fs.readFileSync(path.join(FRONTEND_DIR, 'applications.html'), 'utf8');
-  assert.ok(dashHtml.includes('href="/application-studio.html?new=1"'));
-  assert.ok(appsHtml.includes('href="/application-studio.html?new=1"'));
+  assert.ok(dashHtml.includes('href="/applications/new?new=1"'));
+  assert.ok(appsHtml.includes('href="/applications/new?new=1"'));
 
   const html = fs.readFileSync(path.join(FRONTEND_DIR, 'application-studio.html'), 'utf8');
   const { document, window } = installDomGlobals(
     html,
-    'https://yourcareercraft.netlify.app/application-studio.html?new=1'
+    'https://yourcareercraft.netlify.app/applications/new?new=1'
   );
 
   // Set config on window to avoid runtime-config network request
@@ -580,7 +580,7 @@ test('End-to-end 6-stage Application Workspace (?new=1 and ?app=<id> resume) ins
   // Stage 6: Download & Track -> Ready to Apply (NOT Applied until user clicks Mark as Submitted)
   assert.ok(document.querySelector('[data-stage="6"].is-active'));
   assert.equal(currentApp.status, 'Ready to Apply');
-  assert.ok(document.querySelector(`a[href*="/interview-prep.html"][href*="app=${appId}"]`), 'Interview prep handoff link present');
+  assert.ok(document.querySelector(`a[href*="/interviews"][href*="app=${appId}"]`), 'Interview prep handoff link present');
 
   const markAppliedBtn = Array.from(document.querySelectorAll('#studio-stage-host button')).find((b) =>
     b.textContent.includes('Mark as Submitted / Applied')
@@ -594,7 +594,7 @@ test('End-to-end 6-stage Application Workspace (?new=1 and ?app=<id> resume) ins
   const draftCallsBeforeResume = apiCalls.filter((c) => c.pathname === '/api/applications/draft').length;
   const resumeDom = installDomGlobals(
     html,
-    `https://yourcareercraft.netlify.app/application-studio.html?app=${appId}&stage=4`
+    `https://yourcareercraft.netlify.app/applications/new?app=${appId}&stage=4`
   );
   globalThis.window.__CAREERCRAFT_CONFIG__ = window.__CAREERCRAFT_CONFIG__;
   await import('../frontend/js/application-studio.js?t=' + (Date.now() + 1));

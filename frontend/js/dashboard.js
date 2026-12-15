@@ -85,7 +85,7 @@ function renderContinueCard(sectionEl, bodyEl, incompleteApp) {
       el('div', { className: 'record-item-actions' }, [
         el('span', { className: statusBadgeClass(incompleteApp.status), textContent: incompleteApp.status || 'Preparing' }),
         el('a', {
-          href: `/application-studio.html?app=${encodeURIComponent(incompleteApp.id)}&stage=${stageNum}`,
+          href: `/applications/new?app=${encodeURIComponent(incompleteApp.id)}&stage=${stageNum}`,
           className: 'btn btn-primary btn-sm',
           textContent: 'Continue Application',
         }),
@@ -103,7 +103,7 @@ function renderRecentApplications(recentAppsBox, apps) {
       recentAppsBox,
       'You have not started any job applications yet.',
       '+ New Application',
-      '/application-studio.html?new=1'
+      '/applications/new?new=1'
     );
     return;
   }
@@ -126,7 +126,7 @@ function renderRecentApplications(recentAppsBox, apps) {
         el('div', { className: 'record-item-actions' }, [
           el('span', { className: statusBadgeClass(item.status), textContent: item.status || 'Saved' }),
           el('a', {
-            href: `/application-studio.html?app=${encodeURIComponent(item.id)}&stage=${stageNum}`,
+            href: `/applications/new?app=${encodeURIComponent(item.id)}&stage=${stageNum}`,
             className: 'btn btn-secondary btn-sm',
             textContent: stageNum < 6 ? 'Continue' : 'Open',
           }),

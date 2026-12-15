@@ -82,12 +82,12 @@ class TestFrontendArchitectureAndWorkflowSource(unittest.TestCase):
         self.assertEqual(
             hrefs,
             [
-                "/dashboard.html",
-                "/applications.html",
-                "/profile.html",
-                "/documents.html",
-                "/interview-prep.html",
-                "/settings.html",
+                "/dashboard",
+                "/applications",
+                "/profile",
+                "/documents",
+                "/interviews",
+                "/settings",
             ],
         )
 
@@ -111,7 +111,7 @@ class TestFrontendArchitectureAndWorkflowSource(unittest.TestCase):
         self.assertIn("/regenerate-section", studio_js)
         self.assertIn("Ready to Apply", studio_js)
         self.assertIn("mark_submitted: true", studio_js)
-        self.assertIn("/interview-prep.html", studio_js)
+        self.assertIn("/interviews", studio_js)
 
     def test_schema_and_migration_006_present(self) -> None:
         mig = (ROOT_DIR / "database" / "migrations" / "006_connected_workflow.sql").read_text(encoding="utf-8")

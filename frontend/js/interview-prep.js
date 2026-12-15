@@ -63,7 +63,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (appId && genForm && genForm.parentElement) {
       const backLink = el('div', { style: 'margin-top: 0.75rem;' }, [
         el('a', {
-          href: `/application-studio.html?app=${encodeURIComponent(appId)}&stage=6`,
+          href: `/applications/new?app=${encodeURIComponent(appId)}&stage=6`,
           className: 'btn btn-secondary btn-sm',
           textContent: 'Back to Application Workspace',
         }),

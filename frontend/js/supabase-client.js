@@ -388,7 +388,7 @@ export async function syncUserProfile(session, user, options = {}) {
   };
 }
 
-export async function signOutAndRedirect(redirectUrl = '/login.html?logged_out=1') {
+export async function signOutAndRedirect(redirectUrl = '/login?logged_out=1') {
   clearCachedWorkspaceProfile();
   try {
     const supabase = await getSupabaseClient();

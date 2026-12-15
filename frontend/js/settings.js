@@ -170,7 +170,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         btn.textContent = 'Permanently Delete Account';
         return showAlert(alertBox, res.message || 'Account deletion failed.', 'error');
       }
-      await signOutAndRedirect('/login.html');
+      await signOutAndRedirect('/login');
     } catch {
       btn.disabled = false;
       btn.textContent = 'Permanently Delete Account';

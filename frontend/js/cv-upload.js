@@ -614,7 +614,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     form.appendChild(
       el('div', { style: 'display: flex; gap: 0.75rem; flex-wrap: wrap; margin-top: 0.5rem;' }, [
         mergeBtn,
-        el('a', { href: '/profile.html', className: 'btn btn-secondary', textContent: 'Open Career Profile' }),
+        el('a', { href: '/profile', className: 'btn btn-secondary', textContent: 'Open Career Profile' }),
       ])
     );
 
