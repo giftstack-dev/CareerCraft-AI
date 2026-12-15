@@ -127,11 +127,24 @@ export function initWorkspaceShell({ user, profile } = {}) {
 
     const topSection = document.createElement('div');
 
+    const drawerHeader = document.createElement('div');
+    drawerHeader.className = 'workspace-drawer-header';
+
     const brand = document.createElement('a');
     brand.href = '/dashboard.html';
     brand.className = 'sidebar-brand';
     brand.innerHTML = `${BRAND_MARK_SVG}<span>CareerCraft AI</span>`;
-    topSection.appendChild(brand);
+    drawerHeader.appendChild(brand);
+
+    const drawerCloseBtn = document.createElement('button');
+    drawerCloseBtn.id = 'workspace-drawer-close-btn';
+    drawerCloseBtn.type = 'button';
+    drawerCloseBtn.className = 'workspace-drawer-close';
+    drawerCloseBtn.setAttribute('aria-label', 'Close workspace navigation');
+    drawerCloseBtn.textContent = '×';
+    drawerHeader.appendChild(drawerCloseBtn);
+
+    topSection.appendChild(drawerHeader);
 
     const nav = document.createElement('nav');
     nav.className = 'sidebar-nav';
@@ -199,36 +212,54 @@ export function initWorkspaceShell({ user, profile } = {}) {
       document.body.appendChild(backdrop);
     }
 
-    const closeDrawer = () => {
+    const setDrawerState = (open, { returnFocus = false, moveFocusIn = false } = {}) => {
       const liveSidebar = document.getElementById(sidebar.id) || sidebar;
       const liveBackdrop = document.getElementById('workspace-sidebar-backdrop') || backdrop;
       const liveToggle = document.getElementById('workspace-mobile-nav-btn') || toggleBtn;
-      if (liveSidebar) liveSidebar.classList.remove('is-open');
-      if (liveBackdrop) liveBackdrop.hidden = true;
-      if (liveToggle) liveToggle.setAttribute('aria-expanded', 'false');
+      if (liveSidebar) liveSidebar.classList.toggle('is-open', open);
+      if (liveBackdrop) liveBackdrop.hidden = !open;
+      if (liveToggle) liveToggle.setAttribute('aria-expanded', String(open));
+      if (document.body) {
+        document.body.classList.toggle('cc-drawer-open', open);
+      }
+      if (open && moveFocusIn && liveSidebar) {
+        const focusTarget =
+          liveSidebar.querySelector('#workspace-drawer-close-btn') ||
+          liveSidebar.querySelector('a.sidebar-link');
+        if (focusTarget && typeof focusTarget.focus === 'function') {
+          focusTarget.focus();
+        }
+      } else if (!open && returnFocus && liveToggle && typeof liveToggle.focus === 'function') {
+        liveToggle.focus();
+      }
     };
+
+    const closeDrawer = (opts = {}) => setDrawerState(false, opts);
 
     if (toggleBtn.dataset.bound !== '1') {
       toggleBtn.dataset.bound = '1';
       toggleBtn.addEventListener('click', () => {
         const liveSidebar = document.getElementById(sidebar.id) || sidebar;
-        const liveBackdrop = document.getElementById('workspace-sidebar-backdrop') || backdrop;
         const open = !liveSidebar.classList.contains('is-open');
-        liveSidebar.classList.toggle('is-open', open);
-        liveBackdrop.hidden = !open;
-        toggleBtn.setAttribute('aria-expanded', String(open));
+        setDrawerState(open, { moveFocusIn: open, returnFocus: !open });
       });
+    }
+
+    const closeBtn = sidebar.querySelector('#workspace-drawer-close-btn');
+    if (closeBtn && closeBtn.dataset.bound !== '1') {
+      closeBtn.dataset.bound = '1';
+      closeBtn.addEventListener('click', () => closeDrawer({ returnFocus: true }));
     }
 
     sidebar.querySelectorAll('a').forEach((link) => {
       if (link.dataset.drawerBound === '1') return;
       link.dataset.drawerBound = '1';
-      link.addEventListener('click', closeDrawer);
+      link.addEventListener('click', () => closeDrawer());
     });
 
     if (backdrop.dataset.bound !== '1') {
       backdrop.dataset.bound = '1';
-      backdrop.addEventListener('click', closeDrawer);
+      backdrop.addEventListener('click', () => closeDrawer({ returnFocus: true }));
     }
 
     if (document.documentElement.dataset.ccDrawerEscBound !== '1') {
@@ -236,17 +267,25 @@ export function initWorkspaceShell({ user, profile } = {}) {
       document.addEventListener('keydown', (e) => {
         if (e.key !== 'Escape') return;
         const liveSidebar = document.querySelector('.workspace-sidebar');
-        const liveBackdrop = document.getElementById('workspace-sidebar-backdrop');
-        const liveToggle = document.getElementById('workspace-mobile-nav-btn');
         if (liveSidebar && liveSidebar.classList.contains('is-open')) {
-          liveSidebar.classList.remove('is-open');
-          if (liveBackdrop) liveBackdrop.hidden = true;
-          if (liveToggle) {
-            liveToggle.setAttribute('aria-expanded', 'false');
-            liveToggle.focus();
-          }
+          closeDrawer({ returnFocus: true });
         }
       });
+    }
+
+    if (document.documentElement.dataset.ccDrawerResizeBound !== '1') {
+      document.documentElement.dataset.ccDrawerResizeBound = '1';
+      window.addEventListener(
+        'resize',
+        () => {
+          const liveSidebar = document.querySelector('.workspace-sidebar');
+          if (!liveSidebar || !liveSidebar.classList.contains('is-open')) return;
+          if (window.innerWidth > 1024) {
+            closeDrawer();
+          }
+        },
+        { passive: true }
+      );
     }
   }
 

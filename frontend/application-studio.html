@@ -2,7 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>Application Workspace — CareerCraft AI</title>
     <meta name="description" content="Create a complete, tailored job application from profile check and job analysis to document approval, export, and interview preparation." />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -49,6 +49,22 @@
             <div style="display: flex; flex-wrap: wrap; gap: var(--space-2);">
               <a href="/applications.html" class="btn btn-secondary btn-sm">All Applications</a>
               <a href="/application-studio.html?new=1" class="btn btn-secondary btn-sm">+ Start Another</a>
+            </div>
+          </div>
+
+          <div id="studio-mobile-progress" class="workflow-progress-mobile" aria-label="Application stage progress">
+            <div class="workflow-progress-mobile-row">
+              <span id="studio-mobile-step-label" class="workflow-progress-mobile-label">Step 1 of 6 — Career Profile</span>
+              <button
+                id="studio-mobile-stage-toggle"
+                type="button"
+                class="btn btn-secondary btn-sm"
+                aria-expanded="false"
+                aria-controls="studio-stepper"
+              >All Steps</button>
+            </div>
+            <div class="progress-track" aria-hidden="true">
+              <div id="studio-mobile-progress-fill" class="progress-fill" style="width: 17%;"></div>
             </div>
           </div>
 

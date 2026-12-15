@@ -1,6 +1,18 @@
 /* ==========================================================================
    CareerCraft AI — Comprehensive Responsive Rules (320px to 2560px+)
+   Includes Mobile Desktop-Site Mode (pointer: coarse / hover: none)
    ========================================================================== */
+
+/* Ultra-wide & large displays (1440px, 1920px, 2560px+) */
+@media (min-width: 1440px) {
+  .workspace-content {
+    max-width: 1320px;
+  }
+
+  .dashboard-minimal {
+    max-width: 960px;
+  }
+}
 
 @media (max-width: 1159px) {
   .workspace-layout {
@@ -12,6 +24,10 @@
   .split-workspace-aside,
   .split-workspace {
     grid-template-columns: 1fr;
+  }
+
+  .studio-preview-col {
+    position: static;
   }
 }
 
@@ -35,6 +51,7 @@
   }
 }
 
+/* Tablet portrait / small landscape / compact workspace drawer threshold */
 @media (max-width: 960px) {
   .benefits-grid,
   .steps-row {
@@ -51,14 +68,19 @@
     left: 0;
     top: 0;
     bottom: 0;
-    width: min(280px, 85vw);
+    width: min(296px, 86vw);
     z-index: 100;
     transform: translateX(-100%);
     transition: transform 200ms ease;
+    box-shadow: 0 12px 32px rgba(15, 23, 42, 0.35);
   }
 
   .workspace-sidebar.is-open {
     transform: translateX(0);
+  }
+
+  .workspace-drawer-close {
+    display: inline-flex;
   }
 
   .workspace-mobile-toggle {
@@ -66,11 +88,11 @@
   }
 
   .workspace-topbar {
-    padding: var(--space-3) var(--space-4);
+    padding: max(var(--space-3), var(--safe-top)) max(var(--space-4), var(--safe-right)) var(--space-3) max(var(--space-4), var(--safe-left));
   }
 
   .workspace-content {
-    padding: var(--space-5) var(--space-4) var(--space-10);
+    padding: var(--space-5) max(var(--space-4), var(--safe-right)) max(var(--space-10), var(--safe-bottom)) max(var(--space-4), var(--safe-left));
   }
 
   .dashboard-grid-2,
@@ -89,6 +111,102 @@
   }
 }
 
+/* Mobile "Request Desktop Site" Mode & Touchscreens (typically 980px CSS viewport with coarse pointer) */
+@media (pointer: coarse) {
+  .btn,
+  .btn-sm,
+  .tab-btn,
+  .sidebar-link,
+  .sidebar-logout-btn,
+  .workflow-step-btn,
+  .mobile-nav-link,
+  .header-signin-link,
+  .header-cta-btn,
+  .nav-link,
+  .password-toggle-btn {
+    min-height: var(--touch-target);
+  }
+
+  .chip-remove {
+    min-width: 32px;
+    min-height: 32px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  input.form-input,
+  select.form-input,
+  textarea.form-input {
+    font-size: max(1rem, 16px);
+  }
+}
+
+@media (pointer: coarse) and (max-width: 1024px), (hover: none) and (max-width: 1024px) {
+  .workspace-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .workspace-sidebar {
+    position: fixed;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: min(300px, 86vw);
+    z-index: 100;
+    transform: translateX(-100%);
+    transition: transform 200ms ease;
+    box-shadow: 0 12px 32px rgba(15, 23, 42, 0.35);
+  }
+
+  .workspace-sidebar.is-open {
+    transform: translateX(0);
+  }
+
+  .workspace-drawer-close {
+    display: inline-flex;
+  }
+
+  .workspace-mobile-toggle {
+    display: inline-flex;
+  }
+
+  .split-workspace,
+  .split-workspace-aside,
+  .dashboard-grid-2,
+  .form-row-3 {
+    grid-template-columns: 1fr;
+  }
+
+  .studio-preview-col {
+    position: static;
+  }
+
+  .workflow-progress-mobile {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .workflow-stepper {
+    display: none;
+    grid-template-columns: 1fr;
+    gap: var(--space-2);
+  }
+
+  .workflow-stepper.is-mobile-open {
+    display: grid;
+  }
+}
+
+@media (hover: none) {
+  .btn:hover:not(:disabled),
+  .home-action-link:hover,
+  .home-quick-action:hover {
+    transform: none;
+  }
+}
+
+/* Tablets portrait (768px) & compact mobile screens */
 @media (max-width: 768px) {
   .header-inner {
     min-height: 56px;
@@ -130,14 +248,27 @@
     align-items: flex-start;
     gap: var(--space-3);
   }
-}
 
-@media (max-width: 640px) {
-  .stepper-list {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+  /* Compact Mobile 6-Stage Progress Indicator (prevents unreadable compressed row) */
+  .workflow-progress-mobile {
+    display: flex;
+    flex-direction: column;
   }
 
   .workflow-stepper {
+    display: none;
+    grid-template-columns: 1fr;
+    gap: var(--space-2);
+  }
+
+  .workflow-stepper.is-mobile-open {
+    display: grid;
+  }
+}
+
+/* Compact phablets & landscape phones (600px / 640px) */
+@media (max-width: 640px) {
+  .stepper-list {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
@@ -163,12 +294,17 @@
   .link-editor-row {
     grid-template-columns: 1fr;
   }
+
+  .tabs-bar {
+    gap: var(--space-2);
+  }
 }
 
+/* Large & standard smartphones (480px, 414px, 390px, 375px) */
 @media (max-width: 480px) {
   .container,
   .container-narrow {
-    padding-inline: var(--space-4);
+    padding-inline: max(var(--space-4), var(--safe-left)) max(var(--space-4), var(--safe-right));
   }
 
   .header-actions-minimal {
@@ -201,7 +337,11 @@
   }
 
   .btn:not(.btn-sm) {
-    min-height: 44px;
+    min-height: var(--touch-target);
+  }
+
+  .card {
+    padding: var(--space-4);
   }
 
   .auth-card {
@@ -215,11 +355,24 @@
   .preview-body {
     padding: var(--space-4);
   }
+
+  .doc-preview-sheet {
+    padding: 0.875rem;
+    font-size: 0.875rem;
+  }
 }
 
 @media (max-width: 440px) {
   #header-user-name {
     display: none;
+  }
+
+  .workspace-topbar {
+    gap: var(--space-2);
+  }
+
+  .workspace-topbar-left {
+    gap: var(--space-2);
   }
 }
 
@@ -229,10 +382,19 @@
   }
 }
 
+/* Small & ultra-compact smartphones (360px, 320px) */
 @media (max-width: 360px) {
   .container,
   .container-narrow {
-    padding-inline: var(--space-3);
+    padding-inline: max(var(--space-3), var(--safe-left)) max(var(--space-3), var(--safe-right));
+  }
+
+  .workspace-content {
+    padding: var(--space-4) max(var(--space-3), var(--safe-right)) max(var(--space-8), var(--safe-bottom)) max(var(--space-3), var(--safe-left));
+  }
+
+  .workspace-topbar {
+    padding: max(var(--space-2), var(--safe-top)) max(var(--space-3), var(--safe-right)) var(--space-2) max(var(--space-3), var(--safe-left));
   }
 
   .brand-link {
@@ -245,16 +407,33 @@
     height: 24px;
   }
 
-  .stepper-list,
-  .workflow-stepper {
+  .header-signin-link,
+  .header-cta-btn {
+    font-size: 0.75rem;
+    padding: 0.4rem 0.6rem;
+  }
+
+  .stepper-list {
     grid-template-columns: 1fr;
+  }
+
+  .auth-card {
+    padding: var(--space-4);
   }
 }
 
-/* Mobile virtual keyboard & short-viewport auth safety */
+/* Mobile virtual keyboard & short-viewport safety */
 @media (max-height: 700px), (max-width: 480px) {
   .auth-main {
     align-items: flex-start;
-    padding: var(--space-5) var(--space-4) var(--space-8);
+    padding: var(--space-5) max(var(--space-4), var(--safe-right)) max(var(--space-8), var(--safe-bottom)) max(var(--space-4), var(--safe-left));
+  }
+}
+
+/* Phone landscape orientation: unstick tall chrome so content remains readable */
+@media (max-height: 520px) and (orientation: landscape) {
+  .workspace-topbar,
+  .site-header {
+    position: static;
   }
 }

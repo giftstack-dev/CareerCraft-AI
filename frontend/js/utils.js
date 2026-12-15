@@ -7,18 +7,24 @@ export function initMobileNavigation() {
   const drawer = document.getElementById('mobile-drawer');
   if (!toggleBtn || !drawer) return;
 
+  const setOpen = (open, { returnFocus = false } = {}) => {
+    toggleBtn.setAttribute('aria-expanded', String(open));
+    drawer.classList.toggle('is-open', open);
+    if (document.body) {
+      document.body.classList.toggle('cc-drawer-open', open);
+    }
+    if (!open && returnFocus) toggleBtn.focus();
+  };
+
   const closeDrawer = ({ returnFocus = false } = {}) => {
     if (!drawer.classList.contains('is-open')) return;
-    toggleBtn.setAttribute('aria-expanded', 'false');
-    drawer.classList.remove('is-open');
-    if (returnFocus) toggleBtn.focus();
+    setOpen(false, { returnFocus });
   };
 
   toggleBtn.addEventListener('click', (event) => {
     event.stopPropagation();
     const isExpanded = toggleBtn.getAttribute('aria-expanded') === 'true';
-    toggleBtn.setAttribute('aria-expanded', String(!isExpanded));
-    drawer.classList.toggle('is-open', !isExpanded);
+    setOpen(!isExpanded);
   });
 
   // Close drawer when navigating via any link or CTA inside it
@@ -43,6 +49,17 @@ export function initMobileNavigation() {
       closeDrawer({ returnFocus: true });
     }
   });
+
+  // Close drawer automatically if resized out of mobile breakpoint
+  window.addEventListener(
+    'resize',
+    () => {
+      if (drawer.classList.contains('is-open') && window.innerWidth > 768) {
+        closeDrawer();
+      }
+    },
+    { passive: true }
+  );
 }
 
 export function initPreviewTabs() {
@@ -122,8 +139,10 @@ export function setFieldError(inputEl, errorEl, message) {
   }
 }
 
-document.addEventListener('DOMContentLoaded', () => {
-  initMobileNavigation();
-  initPreviewTabs();
-  initPasswordToggles();
-});
+if (typeof document !== 'undefined') {
+  document.addEventListener('DOMContentLoaded', () => {
+    initMobileNavigation();
+    initPreviewTabs();
+    initPasswordToggles();
+  });
+}

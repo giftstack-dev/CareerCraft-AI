@@ -53,6 +53,9 @@ document.addEventListener('DOMContentLoaded', async () => {
   const alertBox = document.getElementById('studio-alert');
   const stageHost = document.getElementById('studio-stage-host');
   const stepperEl = document.getElementById('studio-stepper');
+  const mobileStepLabelEl = document.getElementById('studio-mobile-step-label');
+  const mobileProgressFillEl = document.getElementById('studio-mobile-progress-fill');
+  const mobileStageToggleBtn = document.getElementById('studio-mobile-stage-toggle');
   const saveStatusEl = document.getElementById('studio-save-status');
   const breadcrumbTitleEl = document.getElementById('studio-breadcrumb-title');
 
@@ -169,6 +172,15 @@ document.addEventListener('DOMContentLoaded', async () => {
       btn.disabled = locked;
       btn.setAttribute('aria-current', isActive ? 'step' : 'false');
     });
+
+    const stageMeta = STAGES.find((s) => s.id === state.stage) || STAGES[0];
+    const stageShortTitle = stageMeta.label.replace(/^\d+\.\s*/, '');
+    if (mobileStepLabelEl) {
+      mobileStepLabelEl.textContent = `Step ${state.stage} of ${STAGES.length} — ${stageShortTitle}`;
+    }
+    if (mobileProgressFillEl) {
+      mobileProgressFillEl.style.width = `${Math.round((state.stage / STAGES.length) * 100)}%`;
+    }
   }
 
   async function ensureDraftExists(targetStage = state.stage, doneList = []) {
@@ -234,10 +246,26 @@ document.addEventListener('DOMContentLoaded', async () => {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
+  if (mobileStageToggleBtn && stepperEl) {
+    mobileStageToggleBtn.addEventListener('click', () => {
+      const open = !stepperEl.classList.contains('is-mobile-open');
+      stepperEl.classList.toggle('is-mobile-open', open);
+      mobileStageToggleBtn.setAttribute('aria-expanded', String(open));
+      mobileStageToggleBtn.textContent = open ? 'Hide Steps' : 'All Steps';
+    });
+  }
+
   stepperEl.querySelectorAll('.workflow-step-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
       const target = Number(btn.dataset.stage || '1');
       if (btn.disabled) return;
+      if (stepperEl.classList.contains('is-mobile-open')) {
+        stepperEl.classList.remove('is-mobile-open');
+        if (mobileStageToggleBtn) {
+          mobileStageToggleBtn.setAttribute('aria-expanded', 'false');
+          mobileStageToggleBtn.textContent = 'All Steps';
+        }
+      }
       goToStage(target, { persist: Boolean(state.applicationId) });
     });
   });
