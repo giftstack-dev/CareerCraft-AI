@@ -17,6 +17,7 @@ const CLEAN_ROUTES = [
   '/features',
   '/how-it-works',
   '/about',
+  '/contact',
   '/free-access',
   '/privacy',
   '/terms',
@@ -44,6 +45,7 @@ const EXPECTED_LEGACY_302_REDIRECTS = {
   '/features.html': '/features/',
   '/how-it-works.html': '/how-it-works/',
   '/about.html': '/about/',
+  '/contact.html': '/contact/',
   '/free-access.html': '/free-access/',
   '/privacy.html': '/privacy/',
   '/terms.html': '/terms/',
@@ -145,9 +147,9 @@ function installDomGlobals(html, url = 'https://yourcareercraft.netlify.app/dash
   return { dom, window: winProxy, document: window.document, navCalls, fakeLocation };
 }
 
-test('All 26 source HTML files contain zero internal .html links and use root-leading asset URLs', () => {
+test('All 27 source HTML files contain zero internal .html links and use root-leading asset URLs', () => {
   const htmlFiles = fs.readdirSync(FRONTEND_DIR).filter((f) => f.endsWith('.html')).sort();
-  assert.equal(htmlFiles.length, 26);
+  assert.equal(htmlFiles.length, 27);
 
   for (const file of htmlFiles) {
     const src = fs.readFileSync(path.join(FRONTEND_DIR, file), 'utf8');

@@ -71,9 +71,9 @@ installDomGlobals('<!doctype html><html><body></body></html>');
 const { initWorkspaceShell } = await import('../frontend/js/workspace-shell.js');
 const { initMobileNavigation } = await import('../frontend/js/utils.js');
 
-test('All 26 HTML files expose pinch-zoom-safe viewport-fit=cover meta tags and semantic main landmarks', () => {
+test('All 27 HTML files expose pinch-zoom-safe viewport-fit=cover meta tags and semantic main landmarks', () => {
   const htmlFiles = fs.readdirSync(FRONTEND_DIR).filter((f) => f.endsWith('.html')).sort();
-  assert.equal(htmlFiles.length, 26);
+  assert.equal(htmlFiles.length, 27);
 
   for (const file of htmlFiles) {
     const src = fs.readFileSync(path.join(FRONTEND_DIR, file), 'utf8');
@@ -366,5 +366,90 @@ test('Zoomable Preview Panel supports Fit, +, -, 100% zoom controls and preserve
   zoomOutBtn.click();
   fitBtn.click();
   assert.equal(fitBtn.getAttribute('aria-pressed'), 'true');
+});
+
+test('Contact page form validates inputs, handles unconfigured 503 without losing text, and confirms real 201 delivery', async () => {
+  const html = fs.readFileSync(path.join(FRONTEND_DIR, 'contact.html'), 'utf8');
+  const { document, window } = installDomGlobals(html, 'https://yourcareercraft.netlify.app/contact', 390);
+
+  window.__CAREERCRAFT_CONFIG__ = {
+    supabaseUrl: 'https://example.supabase.co',
+    supabasePublishableKey: 'sb_publishable_test',
+    apiBaseUrl: 'https://careercraft-ai-backend-1gec.onrender.com',
+  };
+  globalThis.window.__CAREERCRAFT_CONFIG__ = window.__CAREERCRAFT_CONFIG__;
+
+  const { initContactForm } = await import('../frontend/js/contact.js?t=' + Date.now());
+  initContactForm(document);
+
+  const form = document.getElementById('contact-form');
+  const alertEl = document.getElementById('contact-alert');
+  const submitBtn = document.getElementById('contact-submit');
+
+  // 1. Client validation rejects blank form
+  form.dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
+  assert.equal(alertEl.hidden, false);
+  assert.match(alertEl.className, /alert-error/);
+  assert.equal(document.getElementById('contact-full-name').getAttribute('aria-invalid'), 'true');
+
+  // Populate valid fields
+  document.getElementById('contact-full-name').value = 'Ada Lovelace';
+  document.getElementById('contact-email').value = 'ada@example.com';
+  document.getElementById('contact-category').value = 'bug_reports';
+  document.getElementById('contact-subject').value = 'PDF link alignment report';
+  document.getElementById('contact-message').value =
+    'Testing the dedicated contact form submission flow across mobile and desktop.';
+
+  // 2. 503 unconfigured backend shows actionable error and preserves user's typed message
+  globalThis.fetch = async () => ({
+    ok: false,
+    status: 503,
+    headers: { get: () => 'application/json' },
+    text: async () =>
+      JSON.stringify({
+        success: false,
+        message: 'Contact service not configured.',
+        error: { code: 'contact_service_not_configured', message: 'Contact service not configured.' },
+      }),
+  });
+
+  form.dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
+  await new Promise((r) => setTimeout(r, 30));
+  assert.equal(alertEl.hidden, false);
+  assert.match(alertEl.className, /alert-error/);
+  assert.match(alertEl.textContent, /not configured on the backend server yet/i);
+  assert.equal(
+    document.getElementById('contact-subject').value,
+    'PDF link alignment report',
+    'User input must be preserved on delivery failure'
+  );
+  assert.equal(submitBtn.disabled, false);
+
+  // 3. 201 delivery shows confirmation banner and clears form
+  let postedBody = null;
+  globalThis.fetch = async (_url, init) => {
+    postedBody = JSON.parse(init.body);
+    return {
+      ok: true,
+      status: 201,
+      headers: { get: () => 'application/json' },
+      text: async () =>
+        JSON.stringify({
+          success: true,
+          data: { category: 'bug_reports', category_label: 'Bug Reports' },
+          message: 'Your message has been sent successfully. Thank you for contacting CareerCraft AI.',
+          error: null,
+        }),
+    };
+  };
+
+  form.dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
+  await new Promise((r) => setTimeout(r, 30));
+  assert.equal(postedBody.category, 'bug_reports');
+  assert.equal(postedBody.website_url, '');
+  assert.ok(Number(postedBody.form_rendered_at) > 0);
+  assert.match(alertEl.className, /alert-success/);
+  assert.equal(document.getElementById('contact-subject').value, '');
+  assert.equal(submitBtn.disabled, false);
 });
 

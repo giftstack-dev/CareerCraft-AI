@@ -12,6 +12,7 @@ from config import Config
 from routes.account import account_bp
 from routes.applications import applications_bp
 from routes.auth import auth_bp
+from routes.contact import contact_bp
 from routes.cv import cv_bp
 from routes.dashboard import dashboard_bp
 from routes.documents import documents_bp
@@ -53,6 +54,7 @@ def create_app(config_override: Config | None = None) -> Flask:
 
     # Register modular REST API Blueprints
     app.register_blueprint(auth_bp)
+    app.register_blueprint(contact_bp)
     app.register_blueprint(dashboard_bp)
     app.register_blueprint(account_bp)
     app.register_blueprint(profile_bp)
@@ -69,12 +71,15 @@ def create_app(config_override: Config | None = None) -> Flask:
 
     @app.errorhandler(AppError)
     def _handle_app_error(err: AppError):
-        return error_response(
+        resp, status = error_response(
             message=err.message,
             status_code=err.status_code,
             error_code=err.error_code,
             details=err.details,
         )
+        if status == 429 and isinstance(err.details, dict) and err.details.get("retry_after_seconds"):
+            resp.headers["Retry-After"] = str(int(err.details["retry_after_seconds"]))
+        return resp, status
 
     @app.errorhandler(HTTPException)
     def _handle_http_error(err: HTTPException):

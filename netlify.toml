@@ -36,6 +36,11 @@
   status = 302
 
 [[redirects]]
+  from = "/contact.html"
+  to = "/contact/"
+  status = 302
+
+[[redirects]]
   from = "/free-access.html"
   to = "/free-access/"
   status = 302

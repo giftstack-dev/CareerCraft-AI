@@ -116,7 +116,9 @@
   .dashboard-grid-2,
   .detail-list,
   .form-row-2,
-  .form-row-3 {
+  .form-row-3,
+  .contact-layout,
+  .contact-form-row {
     grid-template-columns: minmax(0, 1fr);
   }
 
@@ -459,7 +461,9 @@
   }
 
   .hero-actions .btn,
-  .btn-group .btn {
+  .btn-group .btn,
+  .about-callout-actions .btn,
+  .contact-submit-row .btn {
     width: 100%;
   }
 

@@ -1,0 +1,252 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>Contact — CareerCraft AI</title>
+    <meta name="description" content="Contact CareerCraft AI for general enquiries, technical support, bug reports, feature suggestions, account assistance, or partnerships." />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="/css/variables.css" />
+    <link rel="stylesheet" href="/css/global.css" />
+    <link rel="stylesheet" href="/css/components.css" />
+    <link rel="stylesheet" href="/css/landing.css" />
+    <link rel="stylesheet" href="/css/responsive.css" />
+    <script src="/runtime-config.js"></script>
+  </head>
+  <body class="landing-page">
+    <a class="skip-link" href="#main-content">Skip to main content</a>
+    <header class="site-header">
+      <div class="container header-inner">
+        <a href="/" class="brand-link" aria-label="CareerCraft AI Home">
+          <svg viewBox="0 0 40 40" width="30" height="30" fill="none" aria-hidden="true">
+            <rect width="40" height="40" rx="10" fill="#0F172A" />
+            <path d="M12 10.5C12 9.67157 12.6716 9 13.5 9H22.25L28 14.75V29.5C28 30.3284 27.3284 31 26.5 31H13.5C12.6716 31 12 30.3284 12 29.5V10.5Z" stroke="#F8FAFC" stroke-width="1.75" stroke-linejoin="round" />
+            <path d="M22 9V15H28" stroke="#94A3B8" stroke-width="1.5" stroke-linejoin="round" />
+            <path d="M15.5 23.5L18.5 26L24.5 19" stroke="#2563EB" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" />
+            <path d="M24.5 18.5V22M24.5 18.5H21" stroke="#60A5FA" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+          <span>CareerCraft AI</span>
+        </a>
+        <nav class="primary-nav" aria-label="Primary navigation">
+          <a href="/features" class="nav-link">Features</a>
+          <a href="/how-it-works" class="nav-link">How It Works</a>
+          <a href="/about" class="nav-link">About</a>
+          <a href="/contact" class="nav-link" aria-current="page">Contact</a>
+          <a href="/login" class="nav-link">Login</a>
+        </nav>
+        <div class="header-actions">
+          <a href="/register" class="btn btn-primary">Get Started</a>
+        </div>
+        <button id="mobile-menu-toggle" type="button" class="mobile-menu-btn" aria-label="Toggle navigation menu" aria-expanded="false" aria-controls="mobile-drawer">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><line x1="3" y1="6" x2="21" y2="6" /><line x1="3" y1="12" x2="21" y2="12" /><line x1="3" y1="18" x2="21" y2="18" /></svg>
+        </button>
+      </div>
+      <div id="mobile-drawer" class="mobile-drawer" aria-label="Mobile navigation">
+        <nav class="mobile-nav-list">
+          <a href="/features" class="mobile-nav-link">Features</a>
+          <a href="/how-it-works" class="mobile-nav-link">How It Works</a>
+          <a href="/about" class="mobile-nav-link">About</a>
+          <a href="/contact" class="mobile-nav-link" aria-current="page">Contact</a>
+          <a href="/login" class="mobile-nav-link">Login</a>
+        </nav>
+        <div class="mobile-drawer-cta"><a href="/register" class="btn btn-primary btn-full">Get Started</a></div>
+      </div>
+    </header>
+
+    <main id="main-content" class="landing-main">
+      <section class="page-hero">
+        <div class="container">
+          <p class="section-kicker">Contact Us</p>
+          <h1 class="page-hero-title">Get in touch with CareerCraft AI</h1>
+          <p class="page-hero-subtitle">
+            Send a general enquiry, request technical or account support, report a bug, or share feedback directly with our team.
+          </p>
+        </div>
+      </section>
+
+      <section class="section">
+        <div class="container">
+          <div class="contact-layout">
+            <section class="card contact-form-card" aria-labelledby="contact-form-heading">
+              <h2 id="contact-form-heading" class="card-title">Send a message</h2>
+              <p class="card-text" style="margin-bottom: var(--space-5);">
+                Complete all fields below so we can direct your enquiry appropriately.
+              </p>
+
+              <div id="contact-alert" class="alert" role="alert" aria-live="polite" hidden style="margin-bottom: var(--space-4);"></div>
+
+              <form id="contact-form" class="form-stack" novalidate>
+                <div class="contact-form-row">
+                  <div class="form-group">
+                    <label class="form-label" for="contact-full-name">Full name</label>
+                    <input
+                      id="contact-full-name"
+                      name="full_name"
+                      type="text"
+                      class="form-input"
+                      autocomplete="name"
+                      maxlength="100"
+                      required
+                      aria-describedby="contact-full-name-error"
+                    />
+                    <span id="contact-full-name-error" class="form-error" hidden></span>
+                  </div>
+
+                  <div class="form-group">
+                    <label class="form-label" for="contact-email">Email address</label>
+                    <input
+                      id="contact-email"
+                      name="email"
+                      type="email"
+                      class="form-input"
+                      autocomplete="email"
+                      maxlength="254"
+                      required
+                      aria-describedby="contact-email-error"
+                    />
+                    <span id="contact-email-error" class="form-error" hidden></span>
+                  </div>
+                </div>
+
+                <div class="form-group">
+                  <label class="form-label" for="contact-category">Category</label>
+                  <select
+                    id="contact-category"
+                    name="category"
+                    class="form-input"
+                    required
+                    aria-describedby="contact-category-error"
+                  >
+                    <option value="">Select an enquiry category</option>
+                    <option value="general_enquiries">General Enquiries</option>
+                    <option value="technical_support">Technical Support</option>
+                    <option value="bug_reports">Bug Reports</option>
+                    <option value="feature_suggestions">Feature Suggestions</option>
+                    <option value="account_assistance">Account Assistance</option>
+                    <option value="partnerships">Partnerships</option>
+                  </select>
+                  <span id="contact-category-error" class="form-error" hidden></span>
+                </div>
+
+                <div class="form-group">
+                  <label class="form-label" for="contact-subject">Subject</label>
+                  <input
+                    id="contact-subject"
+                    name="subject"
+                    type="text"
+                    class="form-input"
+                    maxlength="140"
+                    required
+                    aria-describedby="contact-subject-error"
+                  />
+                  <span id="contact-subject-error" class="form-error" hidden></span>
+                </div>
+
+                <div class="form-group">
+                  <label class="form-label" for="contact-message">Message</label>
+                  <textarea
+                    id="contact-message"
+                    name="message"
+                    class="form-input contact-textarea"
+                    rows="5"
+                    maxlength="3000"
+                    required
+                    aria-describedby="contact-message-hint contact-message-error"
+                  ></textarea>
+                  <span id="contact-message-hint" class="form-hint">15 to 3,000 characters.</span>
+                  <span id="contact-message-error" class="form-error" hidden></span>
+                </div>
+
+                <div class="contact-hp-field" aria-hidden="true">
+                  <label for="contact-website-url">Website</label>
+                  <input
+                    id="contact-website-url"
+                    name="website_url"
+                    type="text"
+                    tabindex="-1"
+                    autocomplete="off"
+                    value=""
+                  />
+                </div>
+
+                <div class="contact-submit-row">
+                  <button id="contact-submit" type="submit" class="btn btn-primary btn-lg">
+                    Send Message
+                  </button>
+                  <p class="form-hint">
+                    Your contact details are used solely to review and respond to this submission.
+                  </p>
+                </div>
+              </form>
+            </section>
+
+            <aside class="card contact-info-card" aria-labelledby="contact-categories-heading">
+              <h2 id="contact-categories-heading" class="card-title">How we use categories</h2>
+              <p class="card-text">
+                Choosing the right category helps route your message cleanly:
+              </p>
+
+              <ul class="contact-route-list">
+                <li class="contact-route-item">
+                  <h3 class="contact-route-title">General Enquiries</h3>
+                  <p class="contact-route-desc">Questions about CareerCraft AI features, privacy practices, or availability.</p>
+                </li>
+                <li class="contact-route-item">
+                  <h3 class="contact-route-title">Technical Support</h3>
+                  <p class="contact-route-desc">Help with CV extraction, hyperlink formatting, exports, or workspace tools.</p>
+                </li>
+                <li class="contact-route-item">
+                  <h3 class="contact-route-title">Bug Reports</h3>
+                  <p class="contact-route-desc">Unexpected errors, broken layouts, or browser-specific issues.</p>
+                </li>
+                <li class="contact-route-item">
+                  <h3 class="contact-route-title">Feature Suggestions</h3>
+                  <p class="contact-route-desc">Practical ideas to make CV tailoring and interview preparation smoother.</p>
+                </li>
+                <li class="contact-route-item">
+                  <h3 class="contact-route-title">Account Assistance</h3>
+                  <p class="contact-route-desc">Email verification, sign-in recovery, or account data requests.</p>
+                </li>
+                <li class="contact-route-item">
+                  <h3 class="contact-route-title">Partnerships</h3>
+                  <p class="contact-route-desc">University, career centre, or community programme collaboration.</p>
+                </li>
+              </ul>
+
+              <div class="contact-self-service">
+                <h3 class="contact-self-service-title">Account self-service</h3>
+                <p class="card-text">
+                  Registered users can review or delete uploaded CVs, generated documents, and account records directly in Account Settings.
+                </p>
+                <div class="contact-self-service-links">
+                  <a href="/about">About CareerCraft AI</a>
+                  <a href="/privacy">Privacy Policy</a>
+                  <a href="/terms">Terms of Use</a>
+                </div>
+              </div>
+            </aside>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <div class="container footer-compact-inner">
+        <div class="footer-brand-row">
+          <a href="/" class="footer-brand">CareerCraft AI</a>
+          <p class="footer-copy">&copy; 2026 CareerCraft AI. All rights reserved.</p>
+        </div>
+        <nav class="footer-nav" aria-label="Footer navigation">
+          <a href="/about">About</a>
+          <a href="/contact">Contact</a>
+          <a href="/privacy">Privacy</a>
+          <a href="/terms">Terms</a>
+        </nav>
+      </div>
+    </footer>
+    <script type="module" src="/js/utils.js"></script>
+    <script type="module" src="/js/contact.js"></script>
+  </body>
+</html>

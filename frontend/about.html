@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>About — CareerCraft AI</title>
-    <meta name="description" content="About CareerCraft AI: helping students, graduates, and experienced professionals prepare accurate job applications." />
+    <meta name="description" content="Learn about CareerCraft AI's mission, purpose, target audience, and commitment to truthful, user-confirmed career preparation." />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700&display=swap" rel="stylesheet" />
@@ -14,7 +14,7 @@
     <link rel="stylesheet" href="/css/landing.css" />
     <link rel="stylesheet" href="/css/responsive.css" />
   </head>
-  <body>
+  <body class="landing-page">
     <a class="skip-link" href="#main-content">Skip to main content</a>
     <header class="site-header">
       <div class="container header-inner">
@@ -32,6 +32,7 @@
           <a href="/features" class="nav-link">Features</a>
           <a href="/how-it-works" class="nav-link">How It Works</a>
           <a href="/about" class="nav-link" aria-current="page">About</a>
+          <a href="/contact" class="nav-link">Contact</a>
           <a href="/login" class="nav-link">Login</a>
         </nav>
         <div class="header-actions">
@@ -45,52 +46,77 @@
         <nav class="mobile-nav-list">
           <a href="/features" class="mobile-nav-link">Features</a>
           <a href="/how-it-works" class="mobile-nav-link">How It Works</a>
-          <a href="/about" class="mobile-nav-link">About</a>
+          <a href="/about" class="mobile-nav-link" aria-current="page">About</a>
+          <a href="/contact" class="mobile-nav-link">Contact</a>
           <a href="/login" class="mobile-nav-link">Login</a>
         </nav>
         <div class="mobile-drawer-cta"><a href="/register" class="btn btn-primary btn-full">Get Started</a></div>
       </div>
     </header>
 
-    <main id="main-content">
+    <main id="main-content" class="landing-main">
       <section class="page-hero">
         <div class="container">
           <p class="section-kicker">About CareerCraft AI</p>
           <h1 class="page-hero-title">Focused application preparation without compromising truthfulness</h1>
           <p class="page-hero-subtitle">
-            Upload your CV once. Bring a job description. Prepare a smarter, more relevant application.
+            Turn your confirmed career history and any role description into clear, well-structured, export-ready documents.
           </p>
         </div>
       </section>
 
       <section class="section">
-        <div class="container-narrow prose">
-          <h2>Who CareerCraft AI serves</h2>
-          <p>
-            CareerCraft AI supports university students, internship applicants, fresh graduates, career changers, and experienced professionals preparing applications for local and international opportunities. The platform is completely free in this initial release (<a href="/free-access" style="color: var(--color-blue); text-decoration: underline;">view free access details</a>).
-          </p>
+        <div class="container">
+          <div class="split-grid">
+            <article class="card">
+              <h2 class="card-title">Our Mission &amp; Purpose</h2>
+              <p class="card-text">
+                CareerCraft AI exists to eliminate repetitive manual formatting and blank-page friction when applying for jobs, scholarships, or placements. By maintaining one verified career profile and connecting CV analysis, job criteria matching, and document editing in a single workspace, applicants spend their time evaluating fit rather than rewriting documents from scratch.
+              </p>
+              <p class="card-text" style="margin-top: var(--space-3);">
+                The platform is free to use in this initial release (<a href="/free-access" style="color: var(--color-blue); text-decoration: underline;">view free access details</a>).
+              </p>
+            </article>
 
-          <h2>Our product boundaries</h2>
-          <p>
-            CareerCraft AI is strictly an application preparation platform, not a job board or automated submission bot. Every opportunity begins with a job description you have independently identified, and every generated document is built exclusively from your confirmed career records.
-          </p>
-          <ul>
-            <li>We never fabricate employers, dates, qualifications, certificates, or performance metrics.</li>
-            <li>We never scrape recruitment websites or aggregate job listings.</li>
-            <li>We never guarantee hiring outcomes, interviews, or ATS ranking results.</li>
-            <li>We never submit applications or contact employers on your behalf.</li>
-          </ul>
+            <article class="card">
+              <h2 class="card-title">Who CareerCraft AI Serves</h2>
+              <p class="card-text">
+                Built for applicants who want structured clarity over generic templates:
+              </p>
+              <ul class="check-list">
+                <li class="check-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><polyline points="20 6 9 17 4 12" /></svg><span>University students preparing internship and placement applications</span></li>
+                <li class="check-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><polyline points="20 6 9 17 4 12" /></svg><span>Recent graduates presenting academic projects, coursework, and early roles</span></li>
+                <li class="check-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><polyline points="20 6 9 17 4 12" /></svg><span>Career changers highlighting relevant transferable experience</span></li>
+                <li class="check-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><polyline points="20 6 9 17 4 12" /></svg><span>Experienced professionals tailoring CVs for local and international opportunities</span></li>
+              </ul>
+            </article>
+          </div>
 
-          <section id="contact" class="card" style="margin-top: var(--space-4);">
-            <h2>Contact &amp; Account Support</h2>
-            <p>
-              For support inquiries, privacy questions, or feedback on CareerCraft AI, contact
-              <a href="mailto:support@careercraft.ai" style="color: var(--color-blue); text-decoration: underline;">support@careercraft.ai</a>.
+          <article class="card" style="margin-top: var(--space-6);">
+            <h2 class="card-title">Commitment to Accurate Career Assistance</h2>
+            <p class="card-text" style="margin-bottom: var(--space-3);">
+              CareerCraft AI is strictly an application preparation platform, not a job board or automated submission tool. Every role begins with a job description you provide, and every draft stays anchored to your confirmed facts:
             </p>
-            <p>
-              Registered users can also review or delete stored CVs, documents, and account records directly from Account Settings.
-            </p>
-          </section>
+            <ul class="check-list">
+              <li class="check-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><polyline points="20 6 9 17 4 12" /></svg><span>We never fabricate employers, dates, qualifications, certificates, or metrics.</span></li>
+              <li class="check-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><polyline points="20 6 9 17 4 12" /></svg><span>We never scrape recruitment websites or aggregate third-party job listings.</span></li>
+              <li class="check-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><polyline points="20 6 9 17 4 12" /></svg><span>We never make unrealistic claims or guarantee hiring, interviews, or ATS ranking outcomes.</span></li>
+              <li class="check-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><polyline points="20 6 9 17 4 12" /></svg><span>You review, edit, approve, and export every PDF or DOCX file under full ownership of your data.</span></li>
+            </ul>
+          </article>
+
+          <div class="card about-callout">
+            <div class="about-callout-copy">
+              <h2 class="card-title">Questions, support, or feedback?</h2>
+              <p class="card-text">
+                Reach out through our Contact page for enquiries, bug reports, technical assistance, or partnerships.
+              </p>
+            </div>
+            <div class="about-callout-actions">
+              <a href="/contact" class="btn btn-secondary">Contact Us</a>
+              <a href="/register" class="btn btn-primary">Get Started Free</a>
+            </div>
+          </div>
         </div>
       </section>
     </main>
@@ -103,9 +129,9 @@
         </div>
         <nav class="footer-nav" aria-label="Footer navigation">
           <a href="/about">About</a>
+          <a href="/contact">Contact</a>
           <a href="/privacy">Privacy</a>
           <a href="/terms">Terms</a>
-          <a href="/about#contact">Contact</a>
         </nav>
       </div>
     </footer>

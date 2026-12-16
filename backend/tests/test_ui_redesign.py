@@ -61,14 +61,86 @@ class TestUiRedesign(unittest.TestCase):
         self.assertIsNotNone(footer_match)
         footer_html = footer_match.group(1)
         self.assertIn("CareerCraft AI.", footer_html)
+        self.assertIn('href="/about"', footer_html)
+        self.assertIn('href="/contact"', footer_html)
         self.assertIn('href="/privacy"', footer_html)
         self.assertIn('href="/terms"', footer_html)
-        self.assertIn('href="/about#contact"', footer_html)
+        self.assertNotIn("/about#contact", footer_html)
 
-    def test_about_contact_anchor_exists(self) -> None:
+    def test_separate_about_and_contact_pages_and_navigation(self) -> None:
         about_html = _read("about.html")
-        self.assertIn('id="contact"', about_html)
-        self.assertIn("support@careercraft.ai", about_html)
+        self.assertNotIn('id="contact"', about_html)
+        self.assertNotIn("support@careercraft.ai", about_html)
+        self.assertIn('href="/contact"', about_html)
+        self.assertIn("Our Mission &amp; Purpose", about_html)
+        self.assertIn("Who CareerCraft AI Serves", about_html)
+        self.assertIn("Commitment to Accurate Career Assistance", about_html)
+
+        contact_html = _read("contact.html")
+        self.assertNotIn("support@careercraft.ai", contact_html)
+        for field_id in (
+            'id="contact-full-name"',
+            'id="contact-email"',
+            'id="contact-category"',
+            'id="contact-subject"',
+            'id="contact-message"',
+            'id="contact-website-url"',
+            'id="contact-submit"',
+        ):
+            self.assertIn(field_id, contact_html)
+        for category in (
+            "General Enquiries",
+            "Technical Support",
+            "Bug Reports",
+            "Feature Suggestions",
+            "Account Assistance",
+            "Partnerships",
+        ):
+            self.assertIn(category, contact_html)
+
+        full_nav_pages = (
+            "features.html",
+            "how-it-works.html",
+            "about.html",
+            "contact.html",
+            "free-access.html",
+            "privacy.html",
+            "terms.html",
+            "login.html",
+            "register.html",
+            "forgot-password.html",
+            "reset-password.html",
+            "verify-email.html",
+            "auth-callback.html",
+        )
+        for page in full_nav_pages:
+            src = _read(page)
+            nav_match = re.search(r'<nav class="primary-nav"[^>]*>(.*?)</nav>', src, re.DOTALL)
+            drawer_match = re.search(r'<nav class="mobile-nav-list"[^>]*>(.*?)</nav>', src, re.DOTALL)
+            self.assertIsNotNone(nav_match, f"{page} missing primary-nav")
+            self.assertIsNotNone(drawer_match, f"{page} missing mobile-nav-list")
+            self.assertIn('href="/about"', nav_match.group(1), f"{page} desktop nav missing /about")
+            self.assertIn('href="/contact"', nav_match.group(1), f"{page} desktop nav missing /contact")
+            self.assertIn('href="/about"', drawer_match.group(1), f"{page} mobile nav missing /about")
+            self.assertIn('href="/contact"', drawer_match.group(1), f"{page} mobile nav missing /contact")
+
+        footer_pages = (
+            "index.html",
+            "features.html",
+            "how-it-works.html",
+            "about.html",
+            "contact.html",
+            "free-access.html",
+            "privacy.html",
+            "terms.html",
+        )
+        for page in footer_pages:
+            src = _read(page)
+            footer_match = re.search(r'<nav class="footer-nav"[^>]*>(.*?)</nav>', src, re.DOTALL)
+            self.assertIsNotNone(footer_match, f"{page} missing footer-nav")
+            self.assertIn('href="/about"', footer_match.group(1), f"{page} footer missing /about")
+            self.assertIn('href="/contact"', footer_match.group(1), f"{page} footer missing /contact")
+            self.assertNotIn("/about#contact", src, f"{page} still links to /about#contact")
 
     def test_preview_tabs_and_mobile_drawer_logic(self) -> None:
         utils_js = _read("js/utils.js")

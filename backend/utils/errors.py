@@ -3,7 +3,11 @@
 from __future__ import annotations
 
 from typing import Any, Optional
-from flask import jsonify
+
+try:
+    from flask import jsonify
+except ImportError:  # pragma: no cover - allows running unit tests without Flask installed
+    jsonify = None  # type: ignore[assignment]
 
 
 class AppError(Exception):
@@ -48,8 +52,9 @@ class RateLimitError(AppError):
         self,
         message: str = "Configured request limit reached. Please try again later.",
         error_code: str = "rate_limit_exceeded",
+        details: Optional[dict[str, Any]] = None,
     ) -> None:
-        super().__init__(message=message, status_code=429, error_code=error_code)
+        super().__init__(message=message, status_code=429, error_code=error_code, details=details)
 
 
 class ServiceUnavailableError(AppError):
@@ -57,8 +62,9 @@ class ServiceUnavailableError(AppError):
         self,
         message: str = "A required service is temporarily unavailable.",
         error_code: str = "service_unavailable",
+        details: Optional[dict[str, Any]] = None,
     ) -> None:
-        super().__init__(message=message, status_code=503, error_code=error_code)
+        super().__init__(message=message, status_code=503, error_code=error_code, details=details)
 
 
 def success_response(

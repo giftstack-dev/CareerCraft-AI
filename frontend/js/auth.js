@@ -61,6 +61,7 @@ const LEGACY_NEXT_PATH_MAP = {
   '/features.html': '/features',
   '/how-it-works.html': '/how-it-works',
   '/about.html': '/about',
+  '/contact.html': '/contact',
   '/free-access.html': '/free-access',
   '/privacy.html': '/privacy',
   '/terms.html': '/terms',
