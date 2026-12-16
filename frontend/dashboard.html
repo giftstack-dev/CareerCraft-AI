@@ -49,27 +49,30 @@
               <div>
                 <h3 class="card-title">Prepare your next job application</h3>
                 <p class="card-text">
-                  Confirm your profile, analyse a job description, generate tailored documents, and track your application in one connected flow.
+                  Confirm your profile, analyse a role, generate tailored documents, and track progress in one flow.
                 </p>
               </div>
               <a href="/applications/new?new=1" class="btn btn-primary">+ New Application</a>
             </div>
           </section>
 
-          <section class="home-quick-actions" aria-label="Secondary actions">
-            <a href="/my-cvs" class="home-quick-action">
-              <strong>Update My CV</strong>
-              <span>Upload or refresh your master CV &amp; profile details</span>
-            </a>
-            <a href="/documents" class="home-quick-action">
-              <strong>My Documents</strong>
-              <span>Review, approve, or export saved drafts</span>
-            </a>
-            <a href="/interviews" class="home-quick-action">
-              <strong>Interview Preparation</strong>
-              <span>Practise role-specific &amp; STAR questions</span>
-            </a>
-          </section>
+          <details id="home-quick-disclosure" class="home-quick-disclosure" open>
+            <summary class="home-quick-summary">Quick tools (CVs, Documents, Interviews)</summary>
+            <section class="home-quick-actions" aria-label="Secondary actions">
+              <a href="/my-cvs" class="home-quick-action">
+                <strong>Update My CV</strong>
+                <span>Upload or refresh your master CV</span>
+              </a>
+              <a href="/documents" class="home-quick-action">
+                <strong>My Documents</strong>
+                <span>Review, preview, or export drafts</span>
+              </a>
+              <a href="/interviews" class="home-quick-action">
+                <strong>Interview Preparation</strong>
+                <span>Practise role-specific &amp; STAR answers</span>
+              </a>
+            </section>
+          </details>
 
           <section id="continue-application-section" class="card home-continue-card" aria-label="Continue where you left off" hidden>
             <div class="home-section-head">

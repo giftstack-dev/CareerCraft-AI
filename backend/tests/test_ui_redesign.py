@@ -42,8 +42,9 @@ class TestUiRedesign(unittest.TestCase):
             self.assertNotIn(removed, html)
 
         # Exact 3 compact core benefits & 3 steps
-        for benefit in ("BUILD", "ANALYSE", "PREPARE"):
+        for benefit in ("Build", "Analyse", "Prepare"):
             self.assertIn(benefit, html)
+        self.assertIn("cta-band", html)
         self.assertIn("Tailored CVs and professional cover letters.", html)
         self.assertIn("Understand job requirements and identify relevant skills.", html)
         self.assertIn("Manage applications and practise for interviews.", html)
@@ -91,12 +92,16 @@ class TestUiRedesign(unittest.TestCase):
         self.assertIn("export function createSafeExternalLink", ws_utils_js)
         self.assertIn("export function createSafeMailtoLink", ws_utils_js)
         self.assertIn("export function createLinkEditorGroup", ws_utils_js)
+        self.assertIn("export function buildDocumentPreviewSheet", ws_utils_js)
+        self.assertIn("export function createZoomablePreviewPanel", ws_utils_js)
+        self.assertIn("doc-preview-contact-line", ws_utils_js)
+        self.assertIn("doc-preview-entry-links", ws_utils_js)
         self.assertIn("rel: 'noopener noreferrer'", ws_utils_js)
 
         docs_js = _read("js/documents.js")
-        self.assertIn("doc-preview-contact-line", docs_js)
-        self.assertIn("doc-preview-entry-links", docs_js)
-        self.assertIn("createSafeExternalLink", docs_js)
+        self.assertIn("buildDocumentPreviewSheet", docs_js)
+        self.assertIn("createZoomablePreviewPanel", docs_js)
+        self.assertIn("mobile-edit-preview-switch", docs_js)
 
         cv_js = _read("js/cv-upload.js")
         self.assertIn("/reprocess", cv_js)

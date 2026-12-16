@@ -10,6 +10,7 @@ import {
   clearContainer,
   createLinkEditorGroup,
   createSafeExternalLink,
+  createZoomablePreviewPanel,
   downloadAuthenticatedBlob,
   el,
   formatDateTime,
@@ -76,6 +77,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     docs: [],
     selectedDocId: '',
     failedDocTypes: [],
+    stage5MobilePane: 'edit',
     stage: Number(params.get('stage') || '1') || 1,
     completedStages: new Set(),
     jobFormDraft: null,
@@ -1239,7 +1241,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     const report = valInfo.grounding_report || {};
     const verStatus = report.verification_status || valInfo.verification_status || '';
 
-    const previewBox = el('div');
+    const previewPanel = createZoomablePreviewPanel({ label: 'Live Formatted Preview' });
     let refreshLivePreview = () => {};
 
     const titleIn = el('input', { type: 'text', className: 'form-input', value: activeDoc.document_title || '' });
@@ -1324,8 +1326,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 
     refreshLivePreview = () => {
-      clearContainer(previewBox);
-      previewBox.appendChild(
+      previewPanel.setSheet(
         buildDocumentPreviewSheet(
           { ...activeDoc, document_title: titleIn.value.trim() || activeDoc.document_title },
           collectEditedContent(),
@@ -1503,6 +1504,46 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     refreshLivePreview();
 
+    const editorPaneCard = el(
+      'div',
+      { className: `card${state.stage5MobilePane === 'edit' ? '' : ' is-mobile-pane-hidden'}`, style: 'min-width: 0;' },
+      [editorStack]
+    );
+    const previewPaneCol = el(
+      'div',
+      { className: `studio-preview-col${state.stage5MobilePane === 'preview' ? '' : ' is-mobile-pane-hidden'}` },
+      [previewPanel.element]
+    );
+
+    const mobileEditBtn = el('button', {
+      type: 'button',
+      className: `mobile-switch-btn${state.stage5MobilePane === 'edit' ? ' is-active' : ''}`,
+      'aria-pressed': String(state.stage5MobilePane === 'edit'),
+      textContent: 'Edit Sections',
+    });
+    const mobilePreviewBtn = el('button', {
+      type: 'button',
+      className: `mobile-switch-btn${state.stage5MobilePane === 'preview' ? ' is-active' : ''}`,
+      'aria-pressed': String(state.stage5MobilePane === 'preview'),
+      textContent: 'Live Preview',
+    });
+
+    function switchStage5MobilePane(pane) {
+      state.stage5MobilePane = pane;
+      mobileEditBtn.classList.toggle('is-active', pane === 'edit');
+      mobileEditBtn.setAttribute('aria-pressed', String(pane === 'edit'));
+      mobilePreviewBtn.classList.toggle('is-active', pane === 'preview');
+      mobilePreviewBtn.setAttribute('aria-pressed', String(pane === 'preview'));
+      editorPaneCard.classList.toggle('is-mobile-pane-hidden', pane !== 'edit');
+      previewPaneCol.classList.toggle('is-mobile-pane-hidden', pane !== 'preview');
+      if (pane === 'preview') {
+        previewPanel.refreshLayout();
+      }
+    }
+
+    mobileEditBtn.addEventListener('click', () => switchStage5MobilePane('edit'));
+    mobilePreviewBtn.addEventListener('click', () => switchStage5MobilePane('preview'));
+
     const card = el('section', { className: 'card' }, [
       el('div', { style: 'display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 0.75rem; margin-bottom: var(--space-3);' }, [
         el('div', {}, [
@@ -1520,13 +1561,11 @@ document.addEventListener('DOMContentLoaded', async () => {
         ]),
       ]),
       tabsBar,
-      el('div', { className: 'split-workspace' }, [
-        el('div', { className: 'card', style: 'min-width: 0;' }, [editorStack]),
-        el('div', { className: 'studio-preview-col' }, [
-          el('h3', { className: 'card-title', style: 'margin-bottom: var(--space-3);', textContent: 'Live Formatted Preview' }),
-          previewBox,
-        ]),
+      el('div', { className: 'mobile-edit-preview-switch', role: 'group', 'aria-label': 'Switch between editor and document preview' }, [
+        mobileEditBtn,
+        mobilePreviewBtn,
       ]),
+      el('div', { className: 'split-workspace' }, [editorPaneCard, previewPaneCol]),
       el('div', { style: 'display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.75rem; margin-top: var(--space-5);' }, [
         el('button', { type: 'button', className: 'btn btn-secondary', textContent: 'Back to Document Setup', onClick: () => goToStage(4, { persist: false }) }),
         el('div', { style: 'display: flex; flex-wrap: wrap; gap: 0.5rem;' }, [saveEditsBtn, approveAllBtn]),

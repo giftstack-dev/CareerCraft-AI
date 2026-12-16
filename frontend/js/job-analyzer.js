@@ -229,7 +229,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       const score = Number(compat.alignment_score ?? 0);
       detailPanel.appendChild(
         el('div', { className: 'card', style: 'background-color: var(--color-bg); margin-bottom: 1.25rem;' }, [
-          el('div', { style: 'display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; margin-bottom: 0.5rem;' }, [
+          el('div', { style: 'display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0.75rem; margin-bottom: 0.5rem;' }, [
             el('h4', { className: 'card-title', style: 'margin-bottom: 0;', textContent: 'Profile Compatibility Report' }),
             el('span', { className: 'status-badge status-badge-info tabular-nums', textContent: `Alignment: ${score}/100` }),
           ]),

@@ -183,6 +183,10 @@ document.addEventListener('DOMContentLoaded', async () => {
   const continueSection = document.getElementById('continue-application-section');
   const continueBody = document.getElementById('continue-application-body');
   const recentAppsBox = document.getElementById('recent-applications-list');
+  const quickDisclosure = document.getElementById('home-quick-disclosure');
+  if (quickDisclosure) {
+    quickDisclosure.open = window.innerWidth > 640;
+  }
 
   renderSkeletonList(recentAppsBox, 3);
 

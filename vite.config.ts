@@ -277,6 +277,27 @@ export default defineConfig(({mode}) => {
           const distDir = path.resolve(__dirname, 'dist');
           server.middlewares.use(createPreviewCleanUrlMiddleware(distDir));
         },
+        transformIndexHtml: {
+          order: 'post' as const,
+          handler(html: string): string {
+            const matches = html.match(/<link\b[^>]*rel=["']stylesheet["'][^>]*>\s*/gi) || [];
+            const bundled = matches.filter((tag) => /href=["'][^"']*\/assets\/[^"']+\.css["']/i.test(tag));
+            if (bundled.length <= 1) return html;
+            const rank = (tag: string): number => {
+              if (/assets\/aa-base-/i.test(tag)) return 0;
+              if (/assets\/zz-responsive-/i.test(tag)) return 2;
+              return 1;
+            };
+            const sorted = [...bundled].sort((a, b) => rank(a) - rank(b));
+            let idx = 0;
+            return html.replace(/<link\b[^>]*rel=["']stylesheet["'][^>]*>\s*/gi, (tag) => {
+              if (/href=["'][^"']*\/assets\/[^"']+\.css["']/i.test(tag)) {
+                return sorted[idx++];
+              }
+              return tag;
+            });
+          },
+        },
         closeBundle(error?: Error): void {
           if (error) return;
           const distDir = path.resolve(__dirname, 'dist');
@@ -296,6 +317,21 @@ export default defineConfig(({mode}) => {
       emptyOutDir: true,
       rollupOptions: {
         input: getHtmlInputs(),
+        output: {
+          manualChunks(id) {
+            const normalized = id.replace(/\\/g, '/');
+            if (normalized.endsWith('/frontend/css/responsive.css')) {
+              return 'zz-responsive';
+            }
+            if (
+              normalized.endsWith('/frontend/css/variables.css') ||
+              normalized.endsWith('/frontend/css/global.css') ||
+              normalized.endsWith('/frontend/css/components.css')
+            ) {
+              return 'aa-base';
+            }
+          },
+        },
       },
     },
     server: {

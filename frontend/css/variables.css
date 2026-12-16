@@ -54,6 +54,8 @@
   --container-narrow: 840px;
   --gutter-inline: clamp(0.875rem, 3vw, 1.5rem);
   --touch-target: 44px;
+  --bottom-nav-height: 58px;
+  --top-header-height: 54px;
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-right: env(safe-area-inset-right, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);

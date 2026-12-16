@@ -62,6 +62,67 @@ const BRAND_MARK_SVG = `
 const LOGOUT_ICON =
   '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>';
 
+const MORE_ICON =
+  '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="5" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="12" cy="19" r="1.5"/></svg>';
+
+const MY_CVS_ICON =
+  '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>';
+
+const MOBILE_PRIMARY_TABS = [
+  {
+    href: '/dashboard',
+    label: 'Home',
+    matchPaths: ['/dashboard', '/dashboard.html', '/'],
+    icon: NAV_ITEMS[0].icon,
+  },
+  {
+    href: '/applications',
+    label: 'Applications',
+    matchPaths: [
+      '/applications',
+      '/applications/new',
+      '/job-analyzer',
+      '/applications.html',
+      '/application-studio.html',
+      '/job-analyzer.html',
+    ],
+    icon: NAV_ITEMS[1].icon,
+  },
+  {
+    href: '/profile',
+    label: 'Profile',
+    matchPaths: ['/profile', '/my-cvs', '/profile.html', '/cv-upload.html'],
+    icon: NAV_ITEMS[2].icon,
+  },
+];
+
+const MORE_SHEET_ITEMS = [
+  {
+    href: '/documents',
+    label: 'Documents',
+    matchPaths: ['/documents', '/documents.html'],
+    icon: NAV_ITEMS[3].icon,
+  },
+  {
+    href: '/my-cvs',
+    label: 'My CVs',
+    matchPaths: ['/my-cvs', '/cv-upload.html'],
+    icon: MY_CVS_ICON,
+  },
+  {
+    href: '/interviews',
+    label: 'Interviews',
+    matchPaths: ['/interviews', '/interview-prep.html'],
+    icon: NAV_ITEMS[4].icon,
+  },
+  {
+    href: '/settings',
+    label: 'Settings',
+    matchPaths: ['/settings', '/settings.html'],
+    icon: NAV_ITEMS[5].icon,
+  },
+];
+
 function ensureTopbarLeftGroup(topbar) {
   if (!topbar) return null;
 
@@ -297,13 +358,199 @@ export function initWorkspaceShell({ user, profile } = {}) {
   }
 
   // Update header user label
+  let userDisplayLabel = 'Account';
   const headerName = document.getElementById('header-user-name');
-  if (headerName && user) {
+  if (user) {
     const meta = user['user_metadata'] || {};
     const fullName = (profile && profile.full_name) || meta.full_name || meta.name || '';
-    const label = fullName || user.email || 'Account';
-    headerName.textContent = label;
-    headerName.title = label;
+    userDisplayLabel = fullName || user.email || 'Account';
+  }
+  if (headerName && user) {
+    headerName.textContent = userDisplayLabel;
+    headerName.title = userDisplayLabel;
+  }
+
+  // Mobile Bottom Navigation + Slide-up More Sheet (idempotent)
+  const shellHost = document.getElementById('protected-app-shell') || document.querySelector('.workspace-layout') || document.body;
+  if (sidebar && shellHost) {
+    let bottomNav = document.getElementById('mobile-bottom-nav');
+    if (!bottomNav) {
+      bottomNav = document.createElement('nav');
+      bottomNav.id = 'mobile-bottom-nav';
+      bottomNav.className = 'mobile-bottom-nav';
+      bottomNav.setAttribute('aria-label', 'Mobile workspace navigation');
+      shellHost.appendChild(bottomNav);
+    }
+    bottomNav.innerHTML = '';
+
+    MOBILE_PRIMARY_TABS.forEach((tab) => {
+      const link = document.createElement('a');
+      link.href = tab.href;
+      link.className = 'mobile-bottom-nav-item';
+      if (tab.matchPaths.includes(currentPath)) {
+        link.setAttribute('aria-current', 'page');
+      }
+      link.innerHTML = `${tab.icon}<span></span>`;
+      link.querySelector('span').textContent = tab.label;
+      bottomNav.appendChild(link);
+    });
+
+    const hasPrimaryMatch = MOBILE_PRIMARY_TABS.some((tab) => tab.matchPaths.includes(currentPath));
+    const isMoreActive =
+      !hasPrimaryMatch &&
+      (MORE_SHEET_ITEMS.some((item) => item.matchPaths.includes(currentPath)) ||
+        currentPath === '/onboarding' ||
+        currentPath === '/onboarding.html');
+    const moreBtn = document.createElement('button');
+    moreBtn.id = 'mobile-more-nav-btn';
+    moreBtn.type = 'button';
+    moreBtn.className = `mobile-bottom-nav-item${isMoreActive ? ' is-active' : ''}`;
+    moreBtn.setAttribute('aria-haspopup', 'dialog');
+    moreBtn.setAttribute('aria-expanded', 'false');
+    moreBtn.setAttribute('aria-controls', 'workspace-more-sheet');
+    moreBtn.innerHTML = `${MORE_ICON}<span>More</span>`;
+    bottomNav.appendChild(moreBtn);
+
+    let moreBackdrop = document.getElementById('workspace-more-backdrop');
+    if (!moreBackdrop) {
+      moreBackdrop = document.createElement('div');
+      moreBackdrop.id = 'workspace-more-backdrop';
+      moreBackdrop.className = 'mobile-more-backdrop';
+      moreBackdrop.hidden = true;
+      document.body.appendChild(moreBackdrop);
+    }
+
+    let moreSheet = document.getElementById('workspace-more-sheet');
+    if (!moreSheet) {
+      moreSheet = document.createElement('div');
+      moreSheet.id = 'workspace-more-sheet';
+      moreSheet.className = 'mobile-more-sheet';
+      moreSheet.setAttribute('role', 'dialog');
+      moreSheet.setAttribute('aria-modal', 'true');
+      moreSheet.setAttribute('aria-labelledby', 'mobile-more-title');
+      moreSheet.hidden = true;
+      document.body.appendChild(moreSheet);
+    }
+    moreSheet.innerHTML = '';
+
+    const handle = document.createElement('div');
+    handle.className = 'mobile-more-handle';
+    handle.setAttribute('aria-hidden', 'true');
+    moreSheet.appendChild(handle);
+
+    const sheetHeader = document.createElement('div');
+    sheetHeader.className = 'mobile-more-header';
+    const headerTextWrap = document.createElement('div');
+    const sheetTitle = document.createElement('h2');
+    sheetTitle.id = 'mobile-more-title';
+    sheetTitle.className = 'mobile-more-title';
+    sheetTitle.textContent = 'More';
+    const sheetUser = document.createElement('p');
+    sheetUser.id = 'mobile-more-user';
+    sheetUser.className = 'mobile-more-user';
+    sheetUser.textContent = userDisplayLabel;
+    headerTextWrap.appendChild(sheetTitle);
+    headerTextWrap.appendChild(sheetUser);
+
+    const sheetCloseBtn = document.createElement('button');
+    sheetCloseBtn.id = 'mobile-more-close-btn';
+    sheetCloseBtn.type = 'button';
+    sheetCloseBtn.className = 'btn btn-secondary btn-sm';
+    sheetCloseBtn.setAttribute('aria-label', 'Close more menu');
+    sheetCloseBtn.textContent = 'Close';
+
+    sheetHeader.appendChild(headerTextWrap);
+    sheetHeader.appendChild(sheetCloseBtn);
+    moreSheet.appendChild(sheetHeader);
+
+    const sheetList = document.createElement('nav');
+    sheetList.className = 'mobile-more-list';
+    sheetList.setAttribute('aria-label', 'Secondary workspace navigation');
+
+    MORE_SHEET_ITEMS.forEach((item) => {
+      const link = document.createElement('a');
+      link.href = item.href;
+      link.className = 'mobile-sheet-item';
+      if (item.matchPaths.includes(currentPath)) {
+        link.setAttribute('aria-current', 'page');
+      }
+      link.innerHTML = `${item.icon}<span></span>`;
+      link.querySelector('span').textContent = item.label;
+      sheetList.appendChild(link);
+    });
+
+    const sheetLogoutBtn = document.createElement('button');
+    sheetLogoutBtn.type = 'button';
+    sheetLogoutBtn.className = 'mobile-sheet-item mobile-sheet-logout';
+    sheetLogoutBtn.setAttribute('data-logout-btn', 'true');
+    sheetLogoutBtn.innerHTML = `${LOGOUT_ICON}<span>Logout</span>`;
+    sheetList.appendChild(sheetLogoutBtn);
+    moreSheet.appendChild(sheetList);
+
+    const setMoreSheetState = (open, { returnFocus = false, moveFocusIn = false } = {}) => {
+      const liveSheet = document.getElementById('workspace-more-sheet') || moreSheet;
+      const liveBackdrop = document.getElementById('workspace-more-backdrop') || moreBackdrop;
+      const liveTrigger = document.getElementById('mobile-more-nav-btn') || moreBtn;
+      if (liveSheet) liveSheet.hidden = !open;
+      if (liveBackdrop) liveBackdrop.hidden = !open;
+      if (liveTrigger) liveTrigger.setAttribute('aria-expanded', String(open));
+      if (document.body) {
+        document.body.classList.toggle('cc-more-sheet-open', open);
+      }
+      if (open && moveFocusIn && liveSheet) {
+        const focusTarget =
+          liveSheet.querySelector('#mobile-more-close-btn') ||
+          liveSheet.querySelector('a.mobile-sheet-item');
+        if (focusTarget && typeof focusTarget.focus === 'function') {
+          focusTarget.focus();
+        }
+      } else if (!open && returnFocus && liveTrigger && typeof liveTrigger.focus === 'function') {
+        liveTrigger.focus();
+      }
+    };
+
+    const closeMoreSheet = (opts = {}) => setMoreSheetState(false, opts);
+
+    moreBtn.addEventListener('click', () => {
+      const open = moreSheet.hidden;
+      setMoreSheetState(open, { moveFocusIn: open, returnFocus: !open });
+    });
+
+    sheetCloseBtn.addEventListener('click', () => closeMoreSheet({ returnFocus: true }));
+    sheetList.querySelectorAll('a').forEach((lnk) => {
+      lnk.addEventListener('click', () => closeMoreSheet());
+    });
+
+    if (moreBackdrop.dataset.bound !== '1') {
+      moreBackdrop.dataset.bound = '1';
+      moreBackdrop.addEventListener('click', () => closeMoreSheet({ returnFocus: true }));
+    }
+
+    if (document.documentElement.dataset.ccMoreEscBound !== '1') {
+      document.documentElement.dataset.ccMoreEscBound = '1';
+      document.addEventListener('keydown', (e) => {
+        if (e.key !== 'Escape') return;
+        const liveSheet = document.getElementById('workspace-more-sheet');
+        if (liveSheet && !liveSheet.hidden) {
+          closeMoreSheet({ returnFocus: true });
+        }
+      });
+    }
+
+    if (document.documentElement.dataset.ccMoreResizeBound !== '1') {
+      document.documentElement.dataset.ccMoreResizeBound = '1';
+      window.addEventListener(
+        'resize',
+        () => {
+          const liveSheet = document.getElementById('workspace-more-sheet');
+          if (!liveSheet || liveSheet.hidden) return;
+          if (window.innerWidth > 768) {
+            closeMoreSheet();
+          }
+        },
+        { passive: true }
+      );
+    }
   }
 
   // Wire all logout buttons cleanly without duplicate listeners

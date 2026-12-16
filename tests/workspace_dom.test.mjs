@@ -198,6 +198,47 @@ test('Repeated initWorkspaceShell is idempotent and mobile drawer toggles cleanl
   assert.equal(sidebar.classList.contains('is-open'), false);
 });
 
+test('Mobile bottom navigation and More sheet open cleanly, close on Escape/resize, and highlight a single tab on /my-cvs', () => {
+  const html = fs.readFileSync(path.join(FRONTEND_DIR, 'cv-upload.html'), 'utf8');
+  const { document, window } = installDomGlobals(html, 'https://yourcareercraft.netlify.app/my-cvs');
+  document.getElementById('auth-loading-gate')?.remove();
+  document.getElementById('protected-app-shell').hidden = false;
+
+  initWorkspaceShell({ user: { id: 'u1', email: 'ada@example.com' }, profile: { full_name: 'Ada Lovelace' } });
+  // Ensure idempotency on repeat call
+  initWorkspaceShell({ user: { id: 'u1', email: 'ada@example.com' }, profile: { full_name: 'Ada Lovelace' } });
+
+  const bottomNav = document.getElementById('mobile-bottom-nav');
+  const moreBtn = document.getElementById('mobile-more-nav-btn');
+  const moreSheet = document.getElementById('workspace-more-sheet');
+  const moreBackdrop = document.getElementById('workspace-more-backdrop');
+
+  assert.ok(bottomNav);
+  assert.equal(document.querySelectorAll('#mobile-bottom-nav').length, 1);
+  assert.equal(document.querySelectorAll('#workspace-more-sheet').length, 1);
+
+  // On /my-cvs, Profile tab is active and More button must NOT double-highlight
+  const profileTab = bottomNav.querySelector('a[href="/profile"]');
+  assert.equal(profileTab.getAttribute('aria-current'), 'page');
+  assert.equal(moreBtn.classList.contains('is-active'), false);
+
+  // Inside More sheet, My CVs link is marked current
+  assert.equal(moreSheet.querySelector('a[href="/my-cvs"]').getAttribute('aria-current'), 'page');
+  assert.ok(moreSheet.querySelector('[data-logout-btn]'));
+
+  // Open More sheet -> Escape closes & restores focus
+  moreBtn.click();
+  assert.equal(moreSheet.hidden, false);
+  assert.equal(moreBackdrop.hidden, false);
+  assert.equal(document.body.classList.contains('cc-more-sheet-open'), true);
+
+  document.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  assert.equal(moreSheet.hidden, true);
+  assert.equal(moreBackdrop.hidden, true);
+  assert.equal(document.body.classList.contains('cc-more-sheet-open'), false);
+  assert.equal(document.activeElement, moreBtn);
+});
+
 test('Route guard error classification separates timeout, render, backend unavailable, abort, and unexpected errors', () => {
   assert.equal(classifyRouteGuardError(Object.assign(new Error('timeout'), { code: 'REQUEST_TIMEOUT', isTimeout: true })).title, 'Session Verification Timed Out');
   assert.equal(classifyRouteGuardError(Object.assign(new Error('abort'), { name: 'AbortError' })).title, 'Verification Cancelled');

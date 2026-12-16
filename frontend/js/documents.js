@@ -6,10 +6,10 @@ import { enforceProtectedRoute } from './route-guard.js';
 import { clearAlert, showAlert } from './utils.js';
 import {
   authApiRequest,
+  buildDocumentPreviewSheet,
   clearContainer,
   createLinkEditorGroup,
-  createSafeExternalLink,
-  createSafeMailtoLink,
+  createZoomablePreviewPanel,
   downloadAuthenticatedBlob,
   el,
   formatDateTime,
@@ -34,6 +34,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   let docs = [];
   let selectedDoc = null;
   let versions = [];
+  let activeMobilePane = 'preview'; // Default preview or edit cleanly on mobile
 
   async function loadDocuments(selectId = null) {
     if (docs.length === 0) {
@@ -149,91 +150,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
   }
 
-  function renderPreviewLinksRow(linksArray) {
-    const cleaned = normalizeRecordLinks(linksArray);
-    if (!cleaned.length) return null;
-    const row = el('div', { className: 'doc-preview-entry-links' });
-    cleaned.forEach((lnk) => {
-      row.appendChild(createSafeExternalLink(lnk.label || lnk.url, lnk.url, 'doc-preview-link'));
-    });
-    return row;
-  }
-
-  function buildPreviewSheet(doc, content, tpl) {
-    const sheet = el('div', { className: `doc-preview-sheet tpl-${tpl}` });
-    const header = content.header || {};
-    sheet.appendChild(el('h2', { textContent: header.full_name || doc.document_title }));
-
-    const contactNodes = [];
-    if (header.headline) contactNodes.push(el('span', { textContent: header.headline }));
-    if (header.email) contactNodes.push(createSafeMailtoLink(header.email, 'doc-preview-link'));
-    if (header.phone) contactNodes.push(el('span', { textContent: header.phone }));
-    if (header.location) contactNodes.push(el('span', { textContent: header.location }));
-
-    const headerLinks = normalizeRecordLinks(header.links || [], header.portfolio_url || '', 'Portfolio');
-    headerLinks.forEach((lnk) => {
-      contactNodes.push(createSafeExternalLink(lnk.label || lnk.url, lnk.url, 'doc-preview-link'));
-    });
-
-    if (contactNodes.length) {
-      const contactLine = el('div', { className: 'doc-preview-contact-line' });
-      contactNodes.forEach((node, idx) => {
-        if (idx > 0) contactLine.appendChild(el('span', { textContent: '|', 'aria-hidden': 'true' }));
-        contactLine.appendChild(node);
-      });
-      sheet.appendChild(contactLine);
-    }
-
-    if (content.summary) {
-      sheet.appendChild(
-        el('div', { className: 'doc-preview-section' }, [
-          el('h3', { textContent: 'Professional Summary' }),
-          el('p', { style: 'white-space: pre-line;', textContent: content.summary }),
-        ])
-      );
-    }
-
-    (content.sections || []).forEach((sec) => {
-      const secNode = el('div', { className: 'doc-preview-section' }, [
-        sec.heading ? el('h3', { textContent: sec.heading }) : null,
-      ]);
-      if (sec.body) secNode.appendChild(el('p', { style: 'white-space: pre-line;', textContent: sec.body }));
-      const secLinksRow = renderPreviewLinksRow(sec.links || []);
-      if (secLinksRow) secNode.appendChild(secLinksRow);
-
-      (sec.entries || []).forEach((entry) => {
-        const titleLine = [entry.title, entry.meta].filter(Boolean).join(' — ');
-        if (titleLine) secNode.appendChild(el('p', { style: 'font-weight: 600; margin-top: 0.5rem;', textContent: titleLine }));
-        const entryLinksRow = renderPreviewLinksRow(entry.links || []);
-        if (entryLinksRow) secNode.appendChild(entryLinksRow);
-        if (entry.description) secNode.appendChild(el('p', { style: 'white-space: pre-line;', textContent: entry.description }));
-        if (entry.bullets && entry.bullets.length) {
-          secNode.appendChild(
-            el('ul', { className: 'doc-preview-bullets' }, entry.bullets.map((b) => el('li', { textContent: b })))
-          );
-        }
-      });
-      if (sec.bullets && sec.bullets.length) {
-        secNode.appendChild(
-          el('ul', { className: 'doc-preview-bullets' }, sec.bullets.map((b) => el('li', { textContent: b })))
-        );
-      }
-      sheet.appendChild(secNode);
-    });
-
-    (content.paragraphs || []).forEach((p) => {
-      if (String(p || '').trim()) {
-        sheet.appendChild(el('p', { style: 'margin-top: 0.65rem; white-space: pre-line;', textContent: p }));
-      }
-    });
-
-    if (content.closing) {
-      sheet.appendChild(el('p', { style: 'margin-top: 1rem; white-space: pre-line;', textContent: content.closing }));
-    }
-
-    return sheet;
-  }
-
   function renderEditor() {
     clearContainer(editorPanel);
     if (!selectedDoc) {
@@ -248,7 +164,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     const content = structuredClone(selectedDoc.structured_content || {});
     const header = content.header || {};
 
-    const previewBox = el('div', {});
+    const previewPanel = createZoomablePreviewPanel({ label: 'Live Formatted Preview' });
     let refreshLivePreview = () => {};
 
     const titleIn = el('input', { type: 'text', className: 'form-input', value: selectedDoc.document_title || '' });
@@ -354,8 +270,13 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 
     refreshLivePreview = function updatePreview() {
-      clearContainer(previewBox);
-      previewBox.appendChild(buildPreviewSheet(selectedDoc, collectEditedContent(), tplSel.value));
+      previewPanel.setSheet(
+        buildDocumentPreviewSheet(
+          { ...selectedDoc, document_title: titleIn.value.trim() || selectedDoc.document_title },
+          collectEditedContent(),
+          tplSel.value
+        )
+      );
     };
 
     // Header actions toolbar (Approve, Export PDF, Export DOCX)
@@ -586,10 +507,50 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     form.appendChild(el('div', { style: 'display: flex; gap: 0.75rem;' }, [saveBtn]));
 
-    editorPanel.appendChild(form);
-    editorPanel.appendChild(el('h3', { className: 'card-title', style: 'margin-top: 2rem;', textContent: 'Live Formatted Preview' }));
+    const editPane = el('div', { className: activeMobilePane === 'edit' ? '' : 'is-mobile-pane-hidden' }, [form]);
+    const previewPane = el('div', { className: activeMobilePane === 'preview' ? '' : 'is-mobile-pane-hidden', style: 'margin-top: var(--space-4);' }, [
+      previewPanel.element,
+    ]);
+
+    const switchEditBtn = el('button', {
+      type: 'button',
+      className: `mobile-switch-btn${activeMobilePane === 'edit' ? ' is-active' : ''}`,
+      'aria-pressed': String(activeMobilePane === 'edit'),
+      textContent: 'Edit Content',
+    });
+    const switchPreviewBtn = el('button', {
+      type: 'button',
+      className: `mobile-switch-btn${activeMobilePane === 'preview' ? ' is-active' : ''}`,
+      'aria-pressed': String(activeMobilePane === 'preview'),
+      textContent: 'Preview',
+    });
+
+    function syncMobileSwitch(pane) {
+      activeMobilePane = pane;
+      switchEditBtn.classList.toggle('is-active', pane === 'edit');
+      switchEditBtn.setAttribute('aria-pressed', String(pane === 'edit'));
+      switchPreviewBtn.classList.toggle('is-active', pane === 'preview');
+      switchPreviewBtn.setAttribute('aria-pressed', String(pane === 'preview'));
+      editPane.classList.toggle('is-mobile-pane-hidden', pane !== 'edit');
+      previewPane.classList.toggle('is-mobile-pane-hidden', pane !== 'preview');
+      if (pane === 'preview') {
+        previewPanel.refreshLayout();
+      }
+    }
+
+    switchEditBtn.addEventListener('click', () => syncMobileSwitch('edit'));
+    switchPreviewBtn.addEventListener('click', () => syncMobileSwitch('preview'));
+
+    editorPanel.appendChild(
+      el('div', { className: 'mobile-edit-preview-switch', role: 'group', 'aria-label': 'Switch between document editor and preview' }, [
+        switchPreviewBtn,
+        switchEditBtn,
+      ])
+    );
+
     refreshLivePreview();
-    editorPanel.appendChild(previewBox);
+    editorPanel.appendChild(previewPane);
+    editorPanel.appendChild(editPane);
 
     // Version history panel
     editorPanel.appendChild(el('h3', { className: 'card-title', style: 'margin-top: 2rem;', textContent: 'Version History' }));

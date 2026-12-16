@@ -459,3 +459,175 @@ export function buildDocumentPreviewSheet(doc, content, tpl = 'classic_professio
 
   return sheet;
 }
+
+/**
+ * Shared fit-to-screen + interactive zoom wrapper around .doc-preview-sheet.
+ * Keeps clickable links natively interactive while preventing viewport blowout.
+ */
+export function createZoomablePreviewPanel({ label = 'Live Formatted Preview', baseSheetWidth = 580 } = {}) {
+  let mode = 'fit'; // 'fit' | 'manual'
+  let manualScale = 1;
+  let currentSheet = null;
+
+  const readoutEl = el('span', { className: 'doc-zoom-readout tabular-nums', textContent: 'Fit' });
+  const fitBtn = el('button', {
+    type: 'button',
+    className: 'btn btn-secondary btn-sm is-active',
+    'aria-pressed': 'true',
+    dataset: { zoomAction: 'fit' },
+    textContent: 'Fit',
+  });
+  const zoomOutBtn = el('button', {
+    type: 'button',
+    className: 'btn btn-secondary btn-sm',
+    'aria-label': 'Zoom out preview',
+    dataset: { zoomAction: 'out' },
+    textContent: '−',
+  });
+  const zoomInBtn = el('button', {
+    type: 'button',
+    className: 'btn btn-secondary btn-sm',
+    'aria-label': 'Zoom in preview',
+    dataset: { zoomAction: 'in' },
+    textContent: '+',
+  });
+  const resetBtn = el('button', {
+    type: 'button',
+    className: 'btn btn-secondary btn-sm',
+    'aria-pressed': 'false',
+    dataset: { zoomAction: '100' },
+    textContent: '100%',
+  });
+
+  const toolbar = el('div', { className: 'doc-preview-toolbar' }, [
+    el('span', { className: 'doc-preview-toolbar-label', textContent: label }),
+    el('div', { className: 'doc-preview-zoom-controls', role: 'group', 'aria-label': 'Document preview zoom controls' }, [
+      fitBtn,
+      zoomOutBtn,
+      readoutEl,
+      zoomInBtn,
+      resetBtn,
+    ]),
+  ]);
+
+  const zoomStage = el('div', { className: 'doc-preview-zoom-stage' });
+  const viewport = el('div', { className: 'doc-preview-viewport' }, [zoomStage]);
+  const panel = el('div', { className: 'doc-preview-panel' }, [toolbar, viewport]);
+
+  function getAvailableWidth() {
+    if (!viewport || !viewport.clientWidth) return 0;
+    const style = typeof window.getComputedStyle === 'function' ? window.getComputedStyle(viewport) : null;
+    const padL = style ? parseFloat(style.paddingLeft || '0') || 0 : 0;
+    const padR = style ? parseFloat(style.paddingRight || '0') || 0 : 0;
+    return Math.max(0, viewport.clientWidth - padL - padR - 2);
+  }
+
+  function applyZoomLayout() {
+    fitBtn.setAttribute('aria-pressed', String(mode === 'fit'));
+    fitBtn.classList.toggle('is-active', mode === 'fit');
+    resetBtn.setAttribute('aria-pressed', String(mode === 'manual' && Math.abs(manualScale - 1) < 0.01));
+
+    if (!currentSheet) {
+      readoutEl.textContent = mode === 'fit' ? 'Fit' : `${Math.round(manualScale * 100)}%`;
+      return;
+    }
+
+    const avail = getAvailableWidth();
+    if (!avail) {
+      currentSheet.style.width = '';
+      currentSheet.style.transform = '';
+      zoomStage.style.width = '';
+      zoomStage.style.height = '';
+      readoutEl.textContent = mode === 'fit' ? 'Fit' : `${Math.round(manualScale * 100)}%`;
+      return;
+    }
+
+    const targetBaseWidth = Math.max(baseSheetWidth, avail);
+    let scale = 1;
+    if (mode === 'fit') {
+      scale = avail < targetBaseWidth ? Math.max(0.35, Math.min(1, avail / targetBaseWidth)) : 1;
+    } else {
+      scale = Math.max(0.5, Math.min(1.5, manualScale));
+    }
+
+    if (Math.abs(scale - 1) < 0.01 && avail >= baseSheetWidth) {
+      currentSheet.style.width = '100%';
+      currentSheet.style.transform = '';
+      zoomStage.style.width = '100%';
+      zoomStage.style.height = '';
+    } else {
+      const sheetW = mode === 'fit' ? targetBaseWidth : Math.max(baseSheetWidth, avail);
+      currentSheet.style.width = `${sheetW}px`;
+      currentSheet.style.transform = `scale(${scale})`;
+      const naturalH = currentSheet.scrollHeight || currentSheet.offsetHeight || 420;
+      zoomStage.style.width = `${Math.ceil(sheetW * scale)}px`;
+      zoomStage.style.height = `${Math.ceil(naturalH * scale)}px`;
+    }
+
+    readoutEl.textContent = `${Math.round(scale * 100)}%`;
+  }
+
+  fitBtn.addEventListener('click', () => {
+    mode = 'fit';
+    applyZoomLayout();
+  });
+
+  resetBtn.addEventListener('click', () => {
+    mode = 'manual';
+    manualScale = 1;
+    applyZoomLayout();
+  });
+
+  zoomOutBtn.addEventListener('click', () => {
+    const avail = getAvailableWidth();
+    const base = mode === 'fit' && avail && avail < baseSheetWidth ? avail / baseSheetWidth : manualScale;
+    mode = 'manual';
+    manualScale = Math.max(0.5, Math.round((base - 0.15) * 100) / 100);
+    applyZoomLayout();
+  });
+
+  zoomInBtn.addEventListener('click', () => {
+    const avail = getAvailableWidth();
+    const base = mode === 'fit' && avail && avail < baseSheetWidth ? avail / baseSheetWidth : manualScale;
+    mode = 'manual';
+    manualScale = Math.min(1.5, Math.round((base + 0.15) * 100) / 100);
+    applyZoomLayout();
+  });
+
+  const onResize = () => {
+    if (!panel.isConnected) {
+      window.removeEventListener('resize', onResize);
+      return;
+    }
+    applyZoomLayout();
+  };
+  window.addEventListener('resize', onResize, { passive: true });
+
+  if (typeof window.ResizeObserver === 'function') {
+    const ro = new window.ResizeObserver(() => {
+      if (!panel.isConnected) {
+        ro.disconnect();
+        return;
+      }
+      applyZoomLayout();
+    });
+    ro.observe(viewport);
+  }
+
+  return {
+    element: panel,
+    refreshLayout: applyZoomLayout,
+    setSheet: (sheetNode) => {
+      clearContainer(zoomStage);
+      currentSheet = sheetNode || null;
+      if (currentSheet) {
+        zoomStage.appendChild(currentSheet);
+      }
+      applyZoomLayout();
+      if (typeof window.requestAnimationFrame === 'function') {
+        window.requestAnimationFrame(() => applyZoomLayout());
+      }
+    },
+  };
+}
+

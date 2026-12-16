@@ -250,9 +250,9 @@ document.addEventListener('DOMContentLoaded', async () => {
           ? 'Re-extract Links & Reprocess'
           : 'Parse with AI';
 
-    const topBar = el('div', { style: 'display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0.75rem; margin-bottom: 1.25rem;' }, [
-      el('div', {}, [
-        el('strong', { textContent: selectedCv.original_filename }),
+    const topBar = el('div', { style: 'display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0.75rem; margin-bottom: 1.25rem; min-width: 0; max-width: 100%;' }, [
+      el('div', { style: 'min-width: 0; max-width: 100%; flex: 1 1 auto;' }, [
+        el('strong', { style: 'display: block; overflow-wrap: anywhere; word-break: break-word;', textContent: selectedCv.original_filename }),
         el('div', { style: 'display: flex; align-items: center; gap: 0.45rem; flex-wrap: wrap; margin-top: 0.35rem;' }, [
           el('span', { className: statusBadgeClass(effectiveParsingStatus), textContent: formatCvParsingStatus(effectiveParsingStatus) }),
           el('span', {
@@ -494,11 +494,18 @@ document.addEventListener('DOMContentLoaded', async () => {
       );
     }
 
+    const isCompactViewport = typeof window !== 'undefined' && window.innerWidth <= 768;
+
+    const createDisclosureSection = (summaryText, contentNodes, openByDefault = !isCompactViewport) => {
+      const detailsEl = el('details', { className: 'cv-disclosure', ...(openByDefault ? { open: true } : {}) }, [
+        el('summary', { className: 'cv-disclosure-summary', textContent: summaryText }),
+        el('div', { className: 'cv-disclosure-body' }, contentNodes),
+      ]);
+      return detailsEl;
+    };
+
     const addGroup = (title, entries, formatter, includeLinkEditor = true) => {
       if (!entries.length) return;
-      const box = el('div', { style: 'margin-top: 0.75rem;' }, [
-        el('h4', { className: 'form-label', style: 'margin-bottom: 0.5rem;', textContent: `${title} (${entries.length})` }),
-      ]);
       const list = el('div', { className: 'record-list' });
       entries.forEach((entryObj) => {
         const { item, chk, linkEditor } = entryObj;
@@ -515,8 +522,7 @@ document.addEventListener('DOMContentLoaded', async () => {
           ])
         );
       });
-      box.appendChild(list);
-      form.appendChild(box);
+      form.appendChild(createDisclosureSection(`${title} (${entries.length})`, [list]));
     };
 
     addGroup('Experience', expChecks, (ex) => [
@@ -550,10 +556,6 @@ document.addEventListener('DOMContentLoaded', async () => {
         ...eduChecks.map((ed, idx) => ({ value: `edu:${idx}`, label: `Education: ${ed.item.qualification || `#${idx + 1}`}` })),
       ];
 
-      const unassocBox = el('div', { style: 'margin-top: 0.75rem;' }, [
-        el('h4', { className: 'form-label', style: 'margin-bottom: 0.35rem;', textContent: `Unassigned Detected Links (${unassociated.length})` }),
-        el('p', { className: 'card-text', style: 'margin-bottom: 0.5rem;', textContent: 'Review these links detected in your CV and assign them to your Profile, a Project, a Certification, or an Experience entry before merging.' }),
-      ]);
       const unassocList = el('div', { className: 'record-list' });
       unassociated.forEach((lnk) => {
         if (!lnk || !lnk.url) return;
@@ -600,8 +602,16 @@ document.addEventListener('DOMContentLoaded', async () => {
         ]);
         unassocList.appendChild(card);
       });
-      unassocBox.appendChild(unassocList);
-      form.appendChild(unassocBox);
+      form.appendChild(
+        createDisclosureSection(
+          `Unassigned Detected Links (${unassociated.length})`,
+          [
+            el('p', { className: 'card-text', style: 'margin-bottom: 0.6rem;', textContent: 'Review these links detected in your CV and assign them to your Profile, a Project, a Certification, or an Experience entry before merging.' }),
+            unassocList,
+          ],
+          true
+        )
+      );
     }
 
     form.appendChild(

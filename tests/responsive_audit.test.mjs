@@ -99,9 +99,11 @@ test('All CSS stylesheets have balanced braces and include required responsive, 
   const varsCss = fs.readFileSync(path.join(CSS_DIR, 'variables.css'), 'utf8');
   assert.ok(varsCss.includes('env(safe-area-inset-top'));
   assert.ok(varsCss.includes('--touch-target: 44px'));
+  assert.ok(varsCss.includes('--bottom-nav-height:'));
 
   const globalCss = fs.readFileSync(path.join(CSS_DIR, 'global.css'), 'utf8');
   assert.ok(globalCss.includes('body.cc-drawer-open'));
+  assert.ok(globalCss.includes('body.cc-more-sheet-open'));
   assert.ok(globalCss.includes('touch-action: manipulation'));
   assert.ok(globalCss.includes('@media (prefers-reduced-motion: reduce)'));
 
@@ -110,10 +112,16 @@ test('All CSS stylesheets have balanced braces and include required responsive, 
 
   const dashboardCss = fs.readFileSync(path.join(CSS_DIR, 'dashboard.css'), 'utf8');
   assert.ok(dashboardCss.includes('.workflow-progress-mobile'));
+  assert.ok(dashboardCss.includes('.mobile-bottom-nav'));
+  assert.ok(dashboardCss.includes('.mobile-more-sheet'));
+  assert.ok(dashboardCss.includes('.doc-preview-panel'));
+  assert.ok(dashboardCss.includes('.cv-disclosure'));
+  assert.ok(dashboardCss.includes('.home-quick-disclosure'));
   assert.ok(dashboardCss.includes('@container (max-width: 680px)'));
   assert.ok(dashboardCss.includes('overscroll-behavior-x: contain'));
 
   const responsiveCss = fs.readFileSync(path.join(CSS_DIR, 'responsive.css'), 'utf8');
+  assert.ok(responsiveCss.includes('minmax(0, 1fr)'));
   for (const query of [
     '@media (min-width: 1440px)',
     '@media (max-width: 1024px)',
@@ -299,3 +307,64 @@ test('Application Studio updates compact mobile stage indicator and preserves us
   assert.equal(jdTextarea.value, 'Design reliable APIs and resilient mobile-friendly tools.');
   assert.equal(draftCalls, 1, 'Resize/orientationchange must not create duplicate drafts');
 });
+
+test('Homepage renders Final CTA band, Title Case benefits, and Dashboard includes progressive quick-tools disclosure', () => {
+  const indexHtml = fs.readFileSync(path.join(FRONTEND_DIR, 'index.html'), 'utf8');
+  const indexDom = new JSDOM(indexHtml);
+  const benefits = Array.from(indexDom.window.document.querySelectorAll('.benefit-title')).map((el) =>
+    el.textContent.trim()
+  );
+  assert.deepEqual(benefits, ['Build', 'Analyse', 'Prepare']);
+  assert.ok(indexDom.window.document.querySelector('.cta-band .cta-card a[href="/register"]'));
+
+  const dashHtml = fs.readFileSync(path.join(FRONTEND_DIR, 'dashboard.html'), 'utf8');
+  const dashDom = new JSDOM(dashHtml);
+  assert.ok(dashDom.window.document.querySelector('#home-quick-disclosure.home-quick-disclosure'));
+});
+
+test('Zoomable Preview Panel supports Fit, +, -, 100% zoom controls and preserves clickable hyperlinks', async () => {
+  const html = fs.readFileSync(path.join(FRONTEND_DIR, 'documents.html'), 'utf8');
+  const { document } = installDomGlobals(html, 'https://yourcareercraft.netlify.app/documents', 375);
+
+  const { createZoomablePreviewPanel, buildDocumentPreviewSheet } = await import(
+    '../frontend/js/workspace-utils.js?t=' + Date.now()
+  );
+  const panel = createZoomablePreviewPanel({ label: 'Live Preview', baseSheetWidth: 580 });
+  document.body.appendChild(panel.element);
+
+  const docContent = {
+    header: {
+      full_name: 'Ada Lovelace',
+      links: [{ label: 'GitHub', url: 'https://github.com/ada-lovelace', category: 'github', confirmed: true }],
+    },
+    summary: 'Backend engineer.',
+    sections: [],
+    paragraphs: [],
+  };
+  const sheet = buildDocumentPreviewSheet(
+    { document_title: 'Test CV', template: 'modern_minimalist', structured_content: docContent },
+    docContent,
+    'modern_minimalist'
+  );
+  panel.setSheet(sheet);
+
+  const link = panel.element.querySelector('a.doc-preview-link[href="https://github.com/ada-lovelace"]');
+  assert.ok(link, 'Clickable link preserved inside zoomable preview sheet');
+
+  const zoomInBtn = panel.element.querySelector('[data-zoom-action="in"]');
+  const zoom100Btn = panel.element.querySelector('[data-zoom-action="100"]');
+  const zoomOutBtn = panel.element.querySelector('[data-zoom-action="out"]');
+  const fitBtn = panel.element.querySelector('[data-zoom-action="fit"]');
+  const readout = panel.element.querySelector('.doc-zoom-readout');
+
+  zoom100Btn.click();
+  assert.equal(zoom100Btn.getAttribute('aria-pressed'), 'true');
+  assert.equal(fitBtn.getAttribute('aria-pressed'), 'false');
+  assert.ok(readout.textContent.length > 0);
+
+  zoomInBtn.click();
+  zoomOutBtn.click();
+  fitBtn.click();
+  assert.equal(fitBtn.getAttribute('aria-pressed'), 'true');
+});
+

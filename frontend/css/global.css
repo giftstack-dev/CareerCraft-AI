@@ -8,6 +8,17 @@
   box-sizing: border-box;
 }
 
+main,
+section,
+article,
+aside,
+header,
+footer,
+form {
+  min-width: 0;
+  max-width: 100%;
+}
+
 [hidden] {
   display: none !important;
 }
@@ -33,7 +44,8 @@ body {
   overflow-wrap: break-word;
 }
 
-body.cc-drawer-open {
+body.cc-drawer-open,
+body.cc-more-sheet-open {
   overflow: hidden;
   overscroll-behavior: contain;
 }
