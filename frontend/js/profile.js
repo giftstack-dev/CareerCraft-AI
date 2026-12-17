@@ -3,6 +3,7 @@
  */
 
 import { enforceProtectedRoute } from './route-guard.js';
+import { setCachedWorkspaceProfile } from './supabase-client.js';
 import { clearAlert, showAlert } from './utils.js';
 import {
   authApiRequest,
@@ -63,6 +64,9 @@ document.addEventListener('DOMContentLoaded', async () => {
       clearAlert(alertBox);
     }
     bundle = res.data;
+    if (bundle && bundle.profile) {
+      setCachedWorkspaceProfile(session.user.id, bundle.profile);
+    }
     const comp = bundle.completion || { percentage: 0 };
     if (pctBadge) pctBadge.textContent = `${comp.percentage}% Complete`;
     if (pctFill) pctFill.style.width = `${comp.percentage}%`;
@@ -145,6 +149,9 @@ document.addEventListener('DOMContentLoaded', async () => {
             return;
           }
           bundle = res.data;
+          if (bundle && bundle.profile) {
+            setCachedWorkspaceProfile(session.user.id, bundle.profile);
+          }
           await supabase.auth.updateUser({ data: { full_name: nameIn.value.trim() } }).catch(() => {});
           const headerEl = document.getElementById('header-user-name');
           if (headerEl) headerEl.textContent = nameIn.value.trim();

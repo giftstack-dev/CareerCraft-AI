@@ -24,6 +24,7 @@ from services.link_service import (
 )
 from services.profile_service import (
     execute_write_with_optional_links,
+    get_full_profile,
     handle_supabase_error,
     record_notification,
 )
@@ -277,7 +278,7 @@ def _execute_cv_parse(cv_id: str, user_id: str) -> tuple[dict[str, Any], dict[st
 def parse_cv():
     """Extract structured sections and hyperlinks from a previously uploaded CV using Gemini."""
     payload = request.get_json(silent=True) or {}
-    cv_id = str(payload.get("cv_id", "")).strip()
+    cv_id = str(payload.get("cv_id") or payload.get("upload_id") or "").strip()
     if not is_valid_uuid(cv_id):
         raise ValidationError("Valid cv_id is required.")
 
@@ -306,7 +307,7 @@ def reprocess_cv(cv_id: str):
 def confirm_cv_merge():
     """Safely merge user-confirmed extracted CV sections & hyperlinks without overwriting existing confirmed values."""
     payload = request.get_json(silent=True) or {}
-    cv_id = str(payload.get("cv_id", "")).strip()
+    cv_id = str(payload.get("cv_id") or payload.get("upload_id") or "").strip()
     if not is_valid_uuid(cv_id):
         raise ValidationError("Valid cv_id is required.")
 
@@ -320,11 +321,13 @@ def confirm_cv_merge():
         profile_res = client.table("profiles").select("*").eq("id", user_id).limit(1).execute()
         existing_profile = (profile_res.data or [{}])[0]
 
-        overwrite_existing_summary = bool(payload.get("overwrite_existing_fields", False))
+        overwrite_existing_summary = bool(
+            payload.get("overwrite_existing_fields", payload.get("merge_mode") == "replace")
+        )
         merged_counts = {"experience": 0, "education": 0, "skills": 0, "projects": 0, "certifications": 0}
 
         # 1. Personal details, summary & confirmed profile links
-        personal = payload.get("personal_details") or {}
+        personal = payload.get("personal_details") or payload.get("profile") or {}
         profile_updates: dict[str, Any] = {}
         for key in ("full_name", "phone", "country", "city", "professional_title"):
             val = str(personal.get(key) or "").strip()
@@ -363,11 +366,11 @@ def confirm_cv_merge():
                 if len(merged_links) > len(existing_links):
                     profile_updates["professional_links"] = merged_links[:12]
 
-        summary = str(payload.get("professional_summary") or "").strip()
+        summary = str(payload.get("professional_summary") or personal.get("professional_summary") or "").strip()
         if summary and (overwrite_existing_summary or not (existing_profile.get("professional_summary") or "").strip()):
             profile_updates["professional_summary"] = summary[:3000]
 
-        objective = str(payload.get("career_objective") or "").strip()
+        objective = str(payload.get("career_objective") or personal.get("career_objective") or "").strip()
         if objective and (overwrite_existing_summary or not (existing_profile.get("career_objective") or "").strip()):
             profile_updates["career_objective"] = objective[:1500]
 
@@ -383,6 +386,11 @@ def confirm_cv_merge():
                     new_langs.append({"language": name[:80], "proficiency": "Working proficiency"})
             if len(new_langs) > len(existing_langs):
                 profile_updates["languages"] = new_langs
+
+        current_onboarding_status = str(existing_profile.get("onboarding_status") or "not_started").strip() or "not_started"
+        if current_onboarding_status == "not_started":
+            profile_updates["onboarding_status"] = "in_progress"
+            profile_updates["onboarding_step"] = max(int(existing_profile.get("onboarding_step") or 1), 1)
 
         if profile_updates:
             client.table("profiles").update(profile_updates).eq("id", user_id).execute()
@@ -521,13 +529,39 @@ def confirm_cv_merge():
         conf_status = "confirmed" if payload.get("mark_fully_confirmed", True) else "partially_confirmed"
         client.table("uploaded_cvs").update({"confirmation_status": conf_status}).eq("id", cv_id).eq("user_id", user_id).execute()
         record_notification(user_id, "cv_confirm", "Confirmed and merged extracted CV details and links into career profile.")
+
+        updated_profile = {**existing_profile, **profile_updates}
+        try:
+            refreshed_profile_res = client.table("profiles").select("*").eq("id", user_id).limit(1).execute()
+            if getattr(refreshed_profile_res, "data", None):
+                updated_profile = refreshed_profile_res.data[0]
+        except Exception:  # noqa: BLE001
+            pass
+
+        profile_bundle: dict[str, Any] | None = None
+        try:
+            profile_bundle = get_full_profile(user_id)
+        except Exception:  # noqa: BLE001
+            profile_bundle = {"profile": updated_profile}
     except ValidationError:
         raise
     except Exception as exc:  # noqa: BLE001
         handle_supabase_error(exc)
 
+    profile_summary = {
+        "id": updated_profile.get("id") or user_id,
+        "full_name": updated_profile.get("full_name") or "",
+        "email": updated_profile.get("email") or "",
+        "onboarding_status": updated_profile.get("onboarding_status") or "not_started",
+        "onboarding_step": int(updated_profile.get("onboarding_step") or 1),
+    }
     return success_response(
-        data={"merged_counts": merged_counts, "confirmation_status": conf_status},
+        data={
+            "merged_counts": merged_counts,
+            "confirmation_status": conf_status,
+            "profile": profile_summary,
+            "profile_bundle": profile_bundle,
+        },
         message="Confirmed CV items merged into your career profile.",
     )
 

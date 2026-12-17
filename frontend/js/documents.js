@@ -7,6 +7,7 @@ import { clearAlert, showAlert } from './utils.js';
 import {
   authApiRequest,
   buildDocumentPreviewSheet,
+  buildPersonalisedFilename,
   clearContainer,
   createLinkEditorGroup,
   createZoomablePreviewPanel,
@@ -35,6 +36,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   let selectedDoc = null;
   let versions = [];
   let activeMobilePane = 'preview'; // Default preview or edit cleanly on mobile
+  let confirmedFullName = (ctx.profile && ctx.profile.full_name) || '';
 
   async function loadDocuments(selectId = null) {
     if (docs.length === 0) {
@@ -63,6 +65,9 @@ document.addEventListener('DOMContentLoaded', async () => {
       clearAlert(alertBox);
     }
     docs = res.data.items || [];
+    if (Object.prototype.hasOwnProperty.call(res.data, 'confirmed_full_name')) {
+      confirmedFullName = res.data.confirmed_full_name || '';
+    }
     if (selectId) {
       selectedDoc = docs.find((d) => d.id === selectId) || null;
     } else if (selectedDoc) {
@@ -311,7 +316,8 @@ document.addEventListener('DOMContentLoaded', async () => {
             const btn = e.currentTarget;
             btn.disabled = true;
             try {
-              await downloadAuthenticatedBlob(session, `/api/documents/${selectedDoc.id}/export?format=pdf`, 'document.pdf');
+              const fallbackName = buildPersonalisedFilename(confirmedFullName, selectedDoc.document_type, 'pdf');
+              await downloadAuthenticatedBlob(session, `/api/documents/${selectedDoc.id}/export?format=pdf`, fallbackName);
             } catch (err) {
               showAlert(alertBox, err.message, 'error');
             } finally {
@@ -327,7 +333,8 @@ document.addEventListener('DOMContentLoaded', async () => {
             const btn = e.currentTarget;
             btn.disabled = true;
             try {
-              await downloadAuthenticatedBlob(session, `/api/documents/${selectedDoc.id}/export?format=docx`, 'document.docx');
+              const fallbackName = buildPersonalisedFilename(confirmedFullName, selectedDoc.document_type, 'docx');
+              await downloadAuthenticatedBlob(session, `/api/documents/${selectedDoc.id}/export?format=docx`, fallbackName);
             } catch (err) {
               showAlert(alertBox, err.message, 'error');
             } finally {

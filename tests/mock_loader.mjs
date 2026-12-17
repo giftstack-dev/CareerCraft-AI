@@ -9,6 +9,7 @@ export async function load(url, context, nextLoad) {
         export const clearCachedWorkspaceProfile = (...a) => m().clearCachedWorkspaceProfile?.(...a);
         export const fastResolveVerifiedProfile = (...a) => m().fastResolveVerifiedProfile?.(...a);
         export const getCachedWorkspaceProfile = (...a) => m().getCachedWorkspaceProfile?.(...a);
+        export const setCachedWorkspaceProfile = (...a) => m().setCachedWorkspaceProfile?.(...a);
         export const getSupabaseClient = (...a) => m().getSupabaseClient?.(...a);
         export const isUserEmailVerified = (...a) => (m().isUserEmailVerified ? m().isUserEmailVerified(...a) : true);
         export const recordAuthTiming = (...a) => m().recordAuthTiming?.(...a);

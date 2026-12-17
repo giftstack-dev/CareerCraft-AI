@@ -103,7 +103,33 @@ class Config:
             os.getenv("CONTACT_RATE_LIMIT_WINDOW_SEC"), default=900, minimum=10
         )
     )
+    ADMIN_USER_EMAILS: str = field(
+        default_factory=lambda: _clean_env_value(os.getenv("ADMIN_USER_EMAILS"))
+    )
+    TESTIMONIALS_ADMIN_TOKEN: str = field(
+        default_factory=lambda: _clean_env_value(os.getenv("TESTIMONIALS_ADMIN_TOKEN"))
+    )
+    TESTIMONIAL_RATE_LIMIT_MAX: int = field(
+        default_factory=lambda: _parse_int(
+            os.getenv("TESTIMONIAL_RATE_LIMIT_MAX"), default=5, minimum=1
+        )
+    )
+    TESTIMONIAL_RATE_LIMIT_WINDOW_SEC: int = field(
+        default_factory=lambda: _parse_int(
+            os.getenv("TESTIMONIAL_RATE_LIMIT_WINDOW_SEC"), default=900, minimum=10
+        )
+    )
     TESTING: bool = False
+
+    @property
+    def admin_email_set(self) -> set[str]:
+        if not self.ADMIN_USER_EMAILS:
+            return set()
+        return {
+            item.strip().lower()
+            for item in self.ADMIN_USER_EMAILS.split(",")
+            if item.strip()
+        }
 
     @property
     def max_content_length_bytes(self) -> int:

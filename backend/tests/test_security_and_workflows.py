@@ -12,7 +12,11 @@ from unittest.mock import MagicMock, patch
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
 from services.grounding_service import verify_document_grounding
-from utils.security import sanitize_filename, validate_user_storage_path
+from utils.security import (
+    build_personalised_document_filename,
+    sanitize_filename,
+    validate_user_storage_path,
+)
 
 ROOT_DIR = Path(__file__).resolve().parents[2]
 
@@ -48,6 +52,49 @@ class TestSecurityPathAndFilenameValidation(unittest.TestCase):
         self.assertEqual(sanitize_filename("../../etc/passwd"), "passwd")
         self.assertEqual(sanitize_filename("Ada Lovelace CV (2026)!.pdf"), "Ada_Lovelace_CV_2026_.pdf")
         self.assertEqual(sanitize_filename("...///", fallback="doc"), "doc")
+
+    def test_build_personalised_document_filename_formats_confirmed_names_safely(self) -> None:
+        self.assertEqual(
+            build_personalised_document_filename("Chidinma Okafor", "cv", "pdf"),
+            "Chidinma_Okafor_CV.pdf",
+        )
+        self.assertEqual(
+            build_personalised_document_filename("Chidinma Ada Okafor", "cover_letter", "docx"),
+            "Chidinma_Ada_Okafor_Cover_Letter.docx",
+        )
+        self.assertEqual(
+            build_personalised_document_filename("Siobhan O\u2019Connor-Smith", "screening_response", "pdf"),
+            "Siobhan_O'Connor-Smith_Application_Responses.pdf",
+        )
+        self.assertEqual(
+            build_personalised_document_filename("Aisha Mohammed", "interview_preparation", "pdf"),
+            "Aisha_Mohammed_Interview_Preparation.pdf",
+        )
+        self.assertEqual(
+            build_personalised_document_filename("Daniel Adeyemi", "job_analysis", "pdf"),
+            "Daniel_Adeyemi_Job_Analysis.pdf",
+        )
+        self.assertEqual(
+            build_personalised_document_filename("Daniel Adeyemi", "application_package", "zip"),
+            "Daniel_Adeyemi_Application_Package.zip",
+        )
+        # Never leak email addresses, UUIDs, or empty values
+        self.assertEqual(
+            build_personalised_document_filename("user@example.com", "cv", "pdf"),
+            "CareerCraft_CV.pdf",
+        )
+        self.assertEqual(
+            build_personalised_document_filename("11111111-1111-4111-8111-111111111111", "cover_letter", "docx"),
+            "CareerCraft_Cover_Letter.docx",
+        )
+        self.assertEqual(
+            build_personalised_document_filename("", "cv", "pdf"),
+            "CareerCraft_CV.pdf",
+        )
+        self.assertEqual(
+            build_personalised_document_filename("Jane /\\:*?\"<>| Doe", "cv", "pdf"),
+            "Jane_Doe_CV.pdf",
+        )
 
 
 class TestFactualGroundingService(unittest.TestCase):
@@ -222,6 +269,9 @@ class TestStaticRegressionInvariants(unittest.TestCase):
 
         config_js = (ROOT_DIR / "frontend" / "js" / "config.js").read_text(encoding="utf-8")
         self.assertIn("30000", config_js)
+
+        app_py = (ROOT_DIR / "backend" / "app.py").read_text(encoding="utf-8")
+        self.assertIn('"expose_headers": ["Content-Disposition"]', app_py)
 
 
 @unittest.skipUnless(FLASK_DEPS_AVAILABLE, "Flask/ReportLab/python-docx not installed in current Python runtime")

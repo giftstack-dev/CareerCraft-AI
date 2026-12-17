@@ -14,6 +14,67 @@ export async function authApiRequest(session, path, options = {}) {
   return apiRequest(path, { ...options, headers });
 }
 
+export const DOCUMENT_TYPE_FILENAME_LABELS = {
+  cv: 'CV',
+  cover_letter: 'Cover_Letter',
+  screening_response: 'Application_Responses',
+  application_responses: 'Application_Responses',
+  interview_preparation: 'Interview_Preparation',
+  interview_prep: 'Interview_Preparation',
+  job_analysis: 'Job_Analysis',
+  application_package: 'Application_Package',
+  personal_statement: 'Personal_Statement',
+  statement_of_purpose: 'Statement_of_Purpose',
+  professional_bio: 'Professional_Bio',
+  other: 'Document',
+};
+
+const UUID_STRING_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export function buildPersonalisedFilename(fullName, docType, extension = 'pdf') {
+  const cleanExt =
+    String(extension || 'pdf')
+      .replace(/^\.+/, '')
+      .replace(/[^A-Za-z0-9]/g, '')
+      .toLowerCase() || 'pdf';
+  const typeKey = String(docType || '').trim().toLowerCase();
+  const docLabel = DOCUMENT_TYPE_FILENAME_LABELS[typeKey] || 'Document';
+
+  const rawName = String(fullName || '').trim();
+  let namePart = 'CareerCraft';
+  if (rawName && !rawName.includes('@') && !UUID_STRING_RE.test(rawName)) {
+    const normalized = rawName.replace(/[\u2019\u2018]/g, "'").replace(/\s+/g, '_');
+    const cleaned = normalized
+      .replace(/[^\p{L}\p{N}_'-]+/gu, '')
+      .replace(/_+/g, '_')
+      .replace(/^[._-]+|[._-]+$/g, '');
+    if (cleaned && /[\p{L}\p{N}]/u.test(cleaned)) {
+      namePart = cleaned.slice(0, 80).replace(/^[._-]+|[._-]+$/g, '') || 'CareerCraft';
+    }
+  }
+
+  return `${namePart}_${docLabel}.${cleanExt}`;
+}
+
+export function extractFilenameFromDisposition(disposition) {
+  const raw = String(disposition || '');
+  if (!raw) return '';
+
+  const extMatch = /filename\*\s*=\s*UTF-8''([^;]+)/i.exec(raw);
+  if (extMatch && extMatch[1]) {
+    try {
+      const decoded = decodeURIComponent(extMatch[1].trim()).replace(/[/\\:*?"<>|;\x00-\x1f\x7f]/g, '');
+      if (decoded) return decoded;
+    } catch {
+      // Fall through to quoted filename parsing
+    }
+  }
+
+  const basicMatch = /filename\s*=\s*"([^"]+)"|filename\s*=\s*([^;\s]+)/i.exec(raw);
+  const candidate = basicMatch ? (basicMatch[1] || basicMatch[2] || '').trim() : '';
+  return candidate.replace(/[/\\:*?"<>|;\x00-\x1f\x7f]/g, '');
+}
+
 export async function downloadAuthenticatedBlob(session, path, fallbackFilename = 'document.pdf', timeoutMs = 65000) {
   await loadRuntimeConfig();
   const base = APP_CONFIG.apiBaseUrl.replace(/\/$/, '');
@@ -44,8 +105,7 @@ export async function downloadAuthenticatedBlob(session, path, fallbackFilename 
       }
       const blob = await resp.blob();
       const disp = resp.headers.get('Content-Disposition') || '';
-      const match = /filename="?([^";]+)"?/i.exec(disp);
-      const filename = match ? match[1] : fallbackFilename;
+      const filename = extractFilenameFromDisposition(disp) || fallbackFilename;
 
       const objectUrl = URL.createObjectURL(blob);
       const anchor = document.createElement('a');

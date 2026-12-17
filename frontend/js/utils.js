@@ -2,6 +2,8 @@
  * CareerCraft AI — Shared UI, Navigation, Preview Tabs, and Validation Utilities
  */
 
+import { initSupportWidget } from './support-widget.js';
+
 export function initMobileNavigation() {
   const toggleBtn = document.getElementById('mobile-menu-toggle');
   const drawer = document.getElementById('mobile-drawer');
@@ -144,5 +146,6 @@ if (typeof document !== 'undefined') {
     initMobileNavigation();
     initPreviewTabs();
     initPasswordToggles();
+    initSupportWidget();
   });
 }

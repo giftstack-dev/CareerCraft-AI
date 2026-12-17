@@ -27,9 +27,10 @@ from services.profile_service import (
 )
 from services.supabase_service import get_user_client
 from services.usage_service import enforce_daily_ai_quota, record_usage
+from urllib.parse import quote
 from utils.auth import require_auth
 from utils.errors import AppError, NotFoundError, RateLimitError, ServiceUnavailableError, ValidationError, success_response
-from utils.security import sanitize_filename
+from utils.security import build_personalised_document_filename
 from utils.validators import is_valid_uuid
 
 documents_bp = Blueprint("documents", __name__, url_prefix="/api/documents")
@@ -469,6 +470,18 @@ def generate_documents():
     )
 
 
+def _get_confirmed_user_full_name(client: Any, user_id: str) -> str:
+    """Read the user's confirmed profile full_name cleanly without falling back to email or user_id."""
+    try:
+        prof_res = client.table("profiles").select("full_name").eq("id", user_id).limit(1).execute()
+        rows = getattr(prof_res, "data", None) or []
+        if rows and isinstance(rows[0], dict):
+            return str(rows[0].get("full_name") or "").strip()
+    except Exception:  # noqa: BLE001
+        return ""
+    return ""
+
+
 @documents_bp.get("")
 @require_auth(require_verified_email=True)
 def list_documents():
@@ -477,10 +490,11 @@ def list_documents():
     doc_status = request.args.get("document_status", "").strip()
     search = request.args.get("search", "").strip().lower()
     job_id = request.args.get("job_opportunity_id", "").strip()
+    client = get_user_client()
 
     try:
         query = (
-            get_user_client()
+            client
             .table("generated_documents")
             .select("*")
             .eq("user_id", user_id)
@@ -504,7 +518,11 @@ def list_documents():
             if search in str(item.get("document_title") or "").lower()
             or search in str(item.get("document_type") or "").lower()
         ]
-    return success_response(data={"items": items}, message="Documents loaded.")
+    confirmed_full_name = _get_confirmed_user_full_name(client, user_id)
+    return success_response(
+        data={"items": items, "confirmed_full_name": confirmed_full_name},
+        message="Documents loaded.",
+    )
 
 
 @documents_bp.route("/<doc_id>", methods=["GET", "PUT", "DELETE"])
@@ -533,7 +551,11 @@ def document_detail(doc_id: str):
         handle_supabase_error(exc)
 
     if request.method == "GET":
-        return success_response(data={"item": current_doc}, message="Document loaded.")
+        confirmed_full_name = _get_confirmed_user_full_name(client, user_id)
+        return success_response(
+            data={"item": current_doc, "confirmed_full_name": confirmed_full_name},
+            message="Document loaded.",
+        )
 
     payload = request.get_json(silent=True) or {}
     updates: dict[str, Any] = {}
@@ -930,9 +952,10 @@ def export_document(doc_id: str):
         raise ValidationError("Export format must be 'pdf' or 'docx'.")
 
     user_id = g.current_user.user_id
+    client = get_user_client()
     try:
         res = (
-            get_user_client()
+            client
             .table("generated_documents")
             .select("*")
             .eq("id", doc_id)
@@ -947,25 +970,36 @@ def export_document(doc_id: str):
         raise NotFoundError("Document not found.")
 
     doc_row = res.data[0]
-    safe_base = sanitize_filename(doc_row.get("document_title") or "CareerCraft_Document", fallback="CareerCraft_Document")
-    if safe_base.lower().endswith((".pdf", ".docx")):
-        safe_base = safe_base.rsplit(".", 1)[0]
+    confirmed_full_name = _get_confirmed_user_full_name(client, user_id)
+    filename = build_personalised_document_filename(
+        confirmed_full_name,
+        doc_row.get("document_type"),
+        fmt,
+    )
 
     if fmt == "pdf":
         binary_data = render_document_pdf(doc_row)
         mime = "application/pdf"
-        filename = f"{safe_base}.pdf"
     else:
         binary_data = render_document_docx(doc_row)
         mime = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-        filename = f"{safe_base}.docx"
+
+    if filename.isascii():
+        content_disposition = f'attachment; filename="{filename}"'
+    else:
+        ascii_fallback = build_personalised_document_filename(
+            filename.encode("ascii", "ignore").decode("ascii") or None,
+            doc_row.get("document_type"),
+            fmt,
+        )
+        content_disposition = f'attachment; filename="{ascii_fallback}"; filename*=UTF-8\'\'{quote(filename)}'
 
     return Response(
         binary_data,
         status=200,
         mimetype=mime,
         headers={
-            "Content-Disposition": f'attachment; filename="{filename}"',
+            "Content-Disposition": content_disposition,
             "X-Content-Type-Options": "nosniff",
         },
     )

@@ -3,10 +3,12 @@
  */
 
 import { enforceProtectedRoute } from './route-guard.js';
+import { setCachedWorkspaceProfile } from './supabase-client.js';
 import { clearAlert, showAlert } from './utils.js';
 import {
   authApiRequest,
   buildDocumentPreviewSheet,
+  buildPersonalisedFilename,
   clearContainer,
   createLinkEditorGroup,
   createSafeExternalLink,
@@ -487,22 +489,26 @@ document.addEventListener('DOMContentLoaded', async () => {
         textContent: 'Confirm & Save Extracted Details',
       });
 
+      let confirmingInline = false;
       confirmBtn.addEventListener('click', async () => {
+        if (confirmingInline || confirmBtn.disabled) return;
+        confirmingInline = true;
         confirmBtn.disabled = true;
-        confirmBtn.textContent = 'Saving...';
+        confirmBtn.textContent = 'Saving your profile...';
         try {
           const confirmPayload = {
-            upload_id: state.pendingCvUpload.id,
-            merge_mode: ready ? 'merge' : 'replace',
-            profile: {
-              ...(parsed.profile || {}),
-              professional_summary: summaryIn.value.trim(),
-            },
+            cv_id: state.pendingCvUpload.id,
+            overwrite_existing_fields: !ready,
+            personal_details: parsed.personal_details || parsed.profile || {},
+            professional_summary: summaryIn.value.trim(),
+            career_objective: parsed.career_objective || '',
+            languages: parsed.languages || [],
             experience: parsed.experience || [],
             education: parsed.education || [],
             skills: parsed.skills || [],
             projects: parsed.projects || [],
             certifications: parsed.certifications || [],
+            mark_fully_confirmed: true,
           };
           const res = await authApiRequest(session, '/api/cv/confirm', {
             method: 'POST',
@@ -512,13 +518,21 @@ document.addEventListener('DOMContentLoaded', async () => {
             showAlert(alertBox, res.message || 'Could not confirm extracted profile.', 'error');
             return;
           }
-          state.profileBundle = res.data.profile || state.profileBundle;
+          if (res.data && res.data.profile_bundle) {
+            state.profileBundle = res.data.profile_bundle;
+          } else {
+            await refreshProfileBundle();
+          }
+          if (res.data && res.data.profile) {
+            setCachedWorkspaceProfile(session.user.id, res.data.profile);
+          }
           state.pendingParsedCv = null;
           state.pendingCvUpload = null;
           state.completedStages.add(1);
           showAlert(alertBox, 'Career profile updated from your CV.', 'success');
           renderCurrentStage();
         } finally {
+          confirmingInline = false;
           confirmBtn.disabled = false;
           confirmBtn.textContent = 'Confirm & Save Extracted Details';
         }
@@ -570,7 +584,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
       const parseRes = await authApiRequest(session, '/api/cv/parse', {
         method: 'POST',
-        body: JSON.stringify({ upload_id: state.pendingCvUpload.id }),
+        body: JSON.stringify({ cv_id: state.pendingCvUpload.id }),
         onSlowRequest: () => showAlert(alertBox, 'Extracting experience, skills, and hyperlinks from your CV...', 'info'),
       });
       if (!parseRes.success || !parseRes.data) {
@@ -1602,6 +1616,10 @@ document.addEventListener('DOMContentLoaded', async () => {
     ]);
 
     // Downloadable Docs List
+    const confirmedFullName =
+      (state.profileBundle && state.profileBundle.profile && state.profileBundle.profile.full_name) ||
+      (ctx.profile && ctx.profile.full_name) ||
+      '';
     const docsWrap = el('div', { className: 'record-list', style: 'margin-bottom: var(--space-5);' });
     state.docs.forEach((doc) => {
       const pdfBtn = el('button', { type: 'button', className: 'btn btn-secondary btn-sm', textContent: 'Download PDF' });
@@ -1609,7 +1627,8 @@ document.addEventListener('DOMContentLoaded', async () => {
       pdfBtn.addEventListener('click', async () => {
         pdfBtn.disabled = true;
         try {
-          await downloadAuthenticatedBlob(session, `/api/documents/${doc.id}/export?format=pdf`, 'document.pdf');
+          const fallbackName = buildPersonalisedFilename(confirmedFullName, doc.document_type, 'pdf');
+          await downloadAuthenticatedBlob(session, `/api/documents/${doc.id}/export?format=pdf`, fallbackName);
         } catch (err) {
           showAlert(alertBox, err.message, 'error');
         } finally {
@@ -1619,7 +1638,8 @@ document.addEventListener('DOMContentLoaded', async () => {
       docxBtn.addEventListener('click', async () => {
         docxBtn.disabled = true;
         try {
-          await downloadAuthenticatedBlob(session, `/api/documents/${doc.id}/export?format=docx`, 'document.docx');
+          const fallbackName = buildPersonalisedFilename(confirmedFullName, doc.document_type, 'docx');
+          await downloadAuthenticatedBlob(session, `/api/documents/${doc.id}/export?format=docx`, fallbackName);
         } catch (err) {
           showAlert(alertBox, err.message, 'error');
         } finally {

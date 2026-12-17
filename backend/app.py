@@ -20,6 +20,7 @@ from routes.documents import documents_bp
 from routes.interviews import interviews_bp
 from routes.jobs import jobs_bp
 from routes.profile import profile_bp
+from routes.testimonials import testimonials_bp
 from routes.usage import usage_bp
 from utils.errors import AppError, error_response
 from utils.security import apply_security_headers
@@ -60,6 +61,7 @@ def create_app(config_override: Config | None = None) -> Flask:
                 "origins": cfg.ALLOWED_ORIGINS,
                 "methods": ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
                 "allow_headers": ["Authorization", "Content-Type"],
+                "expose_headers": ["Content-Disposition"],
                 "supports_credentials": False,
             }
         },
@@ -77,10 +79,15 @@ def create_app(config_override: Config | None = None) -> Flask:
     app.register_blueprint(applications_bp)
     app.register_blueprint(interviews_bp)
     app.register_blueprint(usage_bp)
+    app.register_blueprint(testimonials_bp)
 
     @app.after_request
     def _add_security_headers(response):
-        return apply_security_headers(response, is_production=cfg.is_production)
+        existing_cc = response.headers.get("Cache-Control")
+        secured = apply_security_headers(response, is_production=cfg.is_production)
+        if existing_cc and "public" in existing_cc:
+            secured.headers["Cache-Control"] = existing_cc
+        return secured
 
     @app.errorhandler(AppError)
     def _handle_app_error(err: AppError):

@@ -45,7 +45,8 @@ body {
 }
 
 body.cc-drawer-open,
-body.cc-more-sheet-open {
+body.cc-more-sheet-open,
+body.cc-modal-open {
   overflow: hidden;
   overscroll-behavior: contain;
 }

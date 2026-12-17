@@ -3,6 +3,7 @@
  */
 
 import { signOutAndRedirect } from './supabase-client.js';
+import { initSupportWidget } from './support-widget.js';
 
 const NAV_ITEMS = [
   {
@@ -562,4 +563,7 @@ export function initWorkspaceShell({ user, profile } = {}) {
       await signOutAndRedirect('/login?logged_out=1');
     });
   });
+
+  // Initialize shared floating support widget with bottom-nav clearance & optional prefill
+  initSupportWidget({ user, profile });
 }

@@ -4,6 +4,7 @@
  */
 
 import { enforceProtectedRoute } from './route-guard.js';
+import { setCachedWorkspaceProfile } from './supabase-client.js';
 import { clearAlert, showAlert } from './utils.js';
 import { authApiRequest, clearContainer, el, formatShortDate, renderSkeletonList } from './workspace-utils.js';
 
@@ -53,6 +54,14 @@ document.addEventListener('DOMContentLoaded', async () => {
       clearAlert(alertBox);
     }
     state.bundle = res.data;
+    if (state.bundle && state.bundle.profile) {
+      setCachedWorkspaceProfile(session.user.id, state.bundle.profile);
+      const headerEl = document.getElementById('header-user-name');
+      if (headerEl && state.bundle.profile.full_name) {
+        headerEl.textContent = state.bundle.profile.full_name;
+        headerEl.title = state.bundle.profile.full_name;
+      }
+    }
     return true;
   }
 
@@ -167,6 +176,15 @@ document.addEventListener('DOMContentLoaded', async () => {
             return;
           }
           state.bundle = res.data;
+          if (state.bundle && state.bundle.profile) {
+            setCachedWorkspaceProfile(session.user.id, state.bundle.profile);
+            const headerEl = document.getElementById('header-user-name');
+            const updatedName = state.bundle.profile.full_name || nameIn.value.trim();
+            if (headerEl && updatedName) {
+              headerEl.textContent = updatedName;
+              headerEl.title = updatedName;
+            }
+          }
           await supabase.auth.updateUser({ data: { full_name: nameIn.value.trim() } }).catch(() => {});
           state.step = 2;
           renderCurrentStep();
@@ -774,6 +792,9 @@ document.addEventListener('DOMContentLoaded', async () => {
           }
           if (!(await persistOnboardingState('completed', 7))) {
             return;
+          }
+          if (res.data && res.data.profile) {
+            setCachedWorkspaceProfile(session.user.id, { ...res.data.profile, onboarding_status: 'completed', onboarding_step: 7 });
           }
           showAlert(alertBox, 'Onboarding complete! Redirecting to your workspace dashboard...', 'success');
           setTimeout(() => window.location.replace('/dashboard'), 600);

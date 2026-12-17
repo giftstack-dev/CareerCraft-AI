@@ -233,6 +233,57 @@ class TestUiRedesign(unittest.TestCase):
         self.assertIn("@media (max-width: 480px)", responsive_css)
         self.assertIn("@media (max-height: 700px)", responsive_css)
 
+    def test_success_stories_and_floating_support_integration(self) -> None:
+        html = _read("index.html")
+        stories_pos = html.find('id="success-stories"')
+        cta_pos = html.find("cta-band")
+        footer_pos = html.find('<footer class="site-footer')
+        self.assertGreater(stories_pos, 0)
+        self.assertGreater(cta_pos, stories_pos, "Success Stories must appear before Final CTA Band")
+        self.assertGreater(footer_pos, cta_pos)
+
+        self.assertIn("Real People. Real Career Progress.", html)
+        self.assertIn(
+            "Discover how CareerCraft AI helps job seekers approach their next opportunity with confidence.",
+            html,
+        )
+        self.assertIn("Illustrative Experience", html)
+        self.assertIn("Chidinma Okafor", html)
+        self.assertIn("Graduate Job Seeker", html)
+        self.assertIn("AI CV Tailoring", html)
+        self.assertIn("Daniel Adeyemi", html)
+        self.assertIn("Technology Professional", html)
+        self.assertIn("AI Cover Letter Generator", html)
+        self.assertIn("Aisha Mohammed", html)
+        self.assertIn("Early-Career Professional", html)
+        self.assertIn("AI Interview Preparation", html)
+
+        for removed in (
+            "No verified success stories published yet",
+            "Share Your Success Story",
+            "story-modal",
+            "story-form",
+            "story-consent-testimonial",
+            "/js/testimonials.js",
+        ):
+            self.assertNotIn(removed, html)
+
+        support_js = _read("js/support-widget.js")
+        for expected in (
+            "CareerCraft Support",
+            "Hi there! How can we help you today?",
+            "Frequently Asked Questions",
+            "Contact Support",
+            "Report an Issue",
+            "Share Feedback",
+            "/api/contact",
+        ):
+            self.assertIn(expected, support_js)
+        self.assertNotIn("Live Agent", support_js)
+
+        self.assertIn("initSupportWidget", _read("js/utils.js"))
+        self.assertIn("initSupportWidget", _read("js/workspace-shell.js"))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -19,7 +19,9 @@ function isLocalUrl(url) {
 
 function resolveInitialApiBaseUrl() {
   const configured = String(initial.apiBaseUrl || '').trim();
-  const host = typeof window !== 'undefined' ? window.location.hostname : '';
+  const host = String(
+    (typeof window !== 'undefined' && window.location && window.location.hostname) || ''
+  ).trim();
 
   // Never let a build-time localhost fallback leak onto deployed HTTPS hosts (e.g., Netlify).
   if (configured && (!isLocalUrl(configured) || isLocalHostname(host))) {
@@ -98,7 +100,27 @@ export const APP_CONFIG = {
 
 let inFlightConfigPromise = null;
 
+function syncWindowRuntimeConfig() {
+  if (typeof window === 'undefined' || !window.__CAREERCRAFT_CONFIG__) return;
+  const runtimeCfg = window.__CAREERCRAFT_CONFIG__;
+  if (isValidPublicValue(runtimeCfg.supabaseUrl) && !isValidPublicValue(APP_CONFIG.supabaseUrl)) {
+    APP_CONFIG.supabaseUrl = String(runtimeCfg.supabaseUrl).trim();
+  }
+  if (
+    isValidPublicValue(runtimeCfg.supabasePublishableKey) &&
+    !isValidPublicValue(APP_CONFIG.supabasePublishableKey)
+  ) {
+    APP_CONFIG.supabasePublishableKey = String(runtimeCfg.supabasePublishableKey).trim();
+  }
+  const configuredApi = String(runtimeCfg.apiBaseUrl || '').trim();
+  const host = String((window.location && window.location.hostname) || '').trim();
+  if (configuredApi && (!isLocalUrl(configuredApi) || isLocalHostname(host))) {
+    APP_CONFIG.apiBaseUrl = configuredApi.replace(/\/$/, '');
+  }
+}
+
 export function isSupabasePublicConfigured() {
+  syncWindowRuntimeConfig();
   return isValidPublicValue(APP_CONFIG.supabaseUrl) && isValidPublicValue(APP_CONFIG.supabasePublishableKey);
 }
 

@@ -3,6 +3,7 @@
  */
 
 import { enforceProtectedRoute } from './route-guard.js';
+import { setCachedWorkspaceProfile } from './supabase-client.js';
 import { clearAlert, showAlert } from './utils.js';
 import {
   authApiRequest,
@@ -19,11 +20,21 @@ import {
   statusBadgeClass,
 } from './workspace-utils.js';
 
+export function isOnboardingEligible(profile) {
+  const status = String((profile && profile.onboarding_status) || '').trim().toLowerCase();
+  return status !== 'completed' && status !== 'skipped';
+}
+
+export function resolvePostCvConfirmRedirect(profile) {
+  return isOnboardingEligible(profile) ? '/onboarding' : null;
+}
+
 document.addEventListener('DOMContentLoaded', async () => {
   const ctx = await enforceProtectedRoute();
   if (!ctx) return;
 
   const { session } = ctx;
+  let currentProfile = ctx.profile || {};
   const alertBox = document.getElementById('cv-alert');
   const dropzone = document.getElementById('cv-dropzone');
   const fileInput = document.getElementById('cv-file-input');
@@ -34,6 +45,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   let cvItems = [];
   let selectedCv = null;
   let parsingCvId = null;
+  let confirmingCv = false;
 
   async function loadHistory(selectId = null) {
     if (cvItems.length === 0) {
@@ -369,7 +381,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       className: 'form-stack',
       onSubmit: async (e) => {
         e.preventDefault();
-        if (mergeBtn.disabled) return;
+        if (confirmingCv || mergeBtn.disabled) return;
         clearAlert(alertBox);
 
         const pUrl = portfolioIn.value.trim();
@@ -390,8 +402,10 @@ document.addEventListener('DOMContentLoaded', async () => {
           if (errMsg) return showAlert(alertBox, errMsg, 'error');
         }
 
+        confirmingCv = true;
         mergeBtn.disabled = true;
-        mergeBtn.textContent = 'Merging...';
+        mergeBtn.textContent = 'Saving your profile...';
+        let redirected = false;
         try {
           const personalPayload = includePersonalChk.checked
             ? {
@@ -446,6 +460,25 @@ document.addEventListener('DOMContentLoaded', async () => {
             showAlert(alertBox, res.message || 'Merge failed.', 'error');
             return;
           }
+
+          const backendProfile = res.data && res.data.profile ? res.data.profile : {};
+          const mergedProfile = {
+            ...currentProfile,
+            ...backendProfile,
+            full_name: backendProfile.full_name || currentProfile.full_name || personalPayload.full_name || '',
+            onboarding_status: backendProfile.onboarding_status || currentProfile.onboarding_status || 'not_started',
+          };
+          currentProfile = mergedProfile;
+          setCachedWorkspaceProfile(session.user.id, mergedProfile);
+
+          const nextRoute = resolvePostCvConfirmRedirect(mergedProfile);
+          if (nextRoute) {
+            redirected = true;
+            showAlert(alertBox, 'Profile saved. Redirecting to onboarding...', 'success');
+            window.location.replace(nextRoute);
+            return;
+          }
+
           const counts = (res.data && res.data.merged_counts) || {};
           showAlert(
             alertBox,
@@ -454,8 +487,11 @@ document.addEventListener('DOMContentLoaded', async () => {
           );
           await loadHistory(selectedCv.id);
         } finally {
-          mergeBtn.disabled = false;
-          mergeBtn.textContent = 'Confirm & Merge into Career Profile';
+          confirmingCv = false;
+          if (!redirected) {
+            mergeBtn.disabled = false;
+            mergeBtn.textContent = 'Confirm & Merge into Career Profile';
+          }
         }
       },
     });
@@ -621,11 +657,12 @@ document.addEventListener('DOMContentLoaded', async () => {
       ])
     );
 
+    const actionNodes = [mergeBtn];
+    if (!isOnboardingEligible(currentProfile)) {
+      actionNodes.push(el('a', { href: '/profile', className: 'btn btn-secondary', textContent: 'Open Career Profile' }));
+    }
     form.appendChild(
-      el('div', { style: 'display: flex; gap: 0.75rem; flex-wrap: wrap; margin-top: 0.5rem;' }, [
-        mergeBtn,
-        el('a', { href: '/profile', className: 'btn btn-secondary', textContent: 'Open Career Profile' }),
-      ])
+      el('div', { style: 'display: flex; gap: 0.75rem; flex-wrap: wrap; margin-top: 0.5rem;' }, actionNodes)
     );
 
     reviewPanel.appendChild(form);

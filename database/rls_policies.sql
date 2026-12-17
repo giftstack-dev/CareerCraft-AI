@@ -20,6 +20,7 @@ ALTER TABLE public.document_versions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.usage_records ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.notifications ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.interview_sessions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.testimonials ENABLE ROW LEVEL SECURITY;
 
 -- ------------------------------------------------------------------------------
 -- 1. profiles (ownership via id = auth.uid())
@@ -489,5 +490,20 @@ CREATE POLICY "interview_sessions_update_own"
 DROP POLICY IF EXISTS "interview_sessions_delete_own" ON public.interview_sessions;
 CREATE POLICY "interview_sessions_delete_own"
     ON public.interview_sessions FOR DELETE
+    TO authenticated
+    USING (auth.uid() = user_id);
+
+-- ------------------------------------------------------------------------------
+-- 16. testimonials (Public read for approved only; writes/moderation backend-only)
+-- ------------------------------------------------------------------------------
+DROP POLICY IF EXISTS "testimonials_select_public_approved" ON public.testimonials;
+CREATE POLICY "testimonials_select_public_approved"
+    ON public.testimonials FOR SELECT
+    TO anon, authenticated
+    USING (moderation_status = 'approved' AND consent_testimonial = true);
+
+DROP POLICY IF EXISTS "testimonials_select_own" ON public.testimonials;
+CREATE POLICY "testimonials_select_own"
+    ON public.testimonials FOR SELECT
     TO authenticated
     USING (auth.uid() = user_id);
