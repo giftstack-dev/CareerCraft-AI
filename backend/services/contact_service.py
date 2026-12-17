@@ -1,4 +1,4 @@
-"""Contact form validation, anti-spam verification, rate limiting, and real email delivery."""
+"""Contact form validation, anti-spam verification, rate limiting, and Resend email delivery."""
 
 from __future__ import annotations
 
@@ -6,14 +6,11 @@ import json
 import logging
 import math
 import re
-import smtplib
-import ssl
 import threading
 import time
 import urllib.error
 import urllib.request
 from collections import deque
-from email.message import EmailMessage
 from typing import Any, Deque
 
 from config import Config
@@ -36,6 +33,7 @@ EMAIL_RE = re.compile(
 CONTROL_CHAR_RE = re.compile(r"[\x00-\x1f\x7f]")
 HEADER_NEWLINE_RE = re.compile(r"[\r\n]")
 MIN_FORM_DWELL_SECONDS = 1.5
+RESEND_EMAILS_URL = "https://api.resend.com/emails"
 
 
 class ContactRateLimiter:
@@ -206,6 +204,7 @@ def _build_email_body(cleaned: dict[str, str], client_ip: str) -> str:
 
 
 def _send_via_resend(cfg: Config, cleaned: dict[str, str], body_text: str) -> str:
+    """Deliver contact email through the Resend HTTPS API and require an accepted delivery ID."""
     payload = json.dumps(
         {
             "from": cfg.CONTACT_FROM_EMAIL,
@@ -217,7 +216,7 @@ def _send_via_resend(cfg: Config, cleaned: dict[str, str], body_text: str) -> st
     ).encode("utf-8")
 
     req = urllib.request.Request(
-        "https://api.resend.com/emails",
+        RESEND_EMAILS_URL,
         data=payload,
         method="POST",
         headers={
@@ -234,44 +233,27 @@ def _send_via_resend(cfg: Config, cleaned: dict[str, str], body_text: str) -> st
                     "Unable to deliver your message right now. Please try again later.",
                     error_code="contact_delivery_failed",
                 )
-            parsed = json.loads(raw) if raw else {}
-            return str(parsed.get("id") or "resend_sent")
-    except (urllib.error.HTTPError, urllib.error.URLError, TimeoutError, OSError, json.JSONDecodeError) as exc:
-        logger.warning("Contact email delivery via Resend failed: %s", type(exc).__name__)
+            parsed = json.loads(raw) if raw else None
+            delivery_id = (
+                str(parsed.get("id") or "").strip() if isinstance(parsed, dict) else ""
+            )
+            if not delivery_id:
+                logger.warning("Resend returned 2xx response without an accepted message ID.")
+                raise ServiceUnavailableError(
+                    "Email provider did not confirm message acceptance. Please try again shortly.",
+                    error_code="contact_delivery_failed",
+                )
+            return delivery_id
+    except urllib.error.HTTPError as exc:
+        logger.warning("Contact email delivery via Resend returned HTTP %s", exc.code)
         raise ServiceUnavailableError(
             "Unable to deliver your message through the email provider right now. Please try again shortly.",
             error_code="contact_delivery_failed",
         ) from exc
-
-
-def _send_via_smtp(cfg: Config, cleaned: dict[str, str], body_text: str) -> str:
-    sender = cfg.CONTACT_FROM_EMAIL or cfg.SMTP_USERNAME
-    msg = EmailMessage()
-    msg["From"] = sender
-    msg["To"] = cfg.CONTACT_RECIPIENT_EMAIL
-    msg["Reply-To"] = cleaned["email"]
-    msg["Subject"] = f"[CareerCraft AI — {cleaned['category_label']}] {cleaned['subject']}"
-    msg.set_content(body_text)
-
-    try:
-        if cfg.SMTP_PORT == 465:
-            context = ssl.create_default_context()
-            with smtplib.SMTP_SSL(cfg.SMTP_HOST, cfg.SMTP_PORT, timeout=15, context=context) as server:
-                if cfg.SMTP_USERNAME and cfg.SMTP_PASSWORD:
-                    server.login(cfg.SMTP_USERNAME, cfg.SMTP_PASSWORD)
-                server.send_message(msg)
-        else:
-            with smtplib.SMTP(cfg.SMTP_HOST, cfg.SMTP_PORT, timeout=15) as server:
-                if cfg.SMTP_USE_TLS:
-                    server.starttls(context=ssl.create_default_context())
-                if cfg.SMTP_USERNAME and cfg.SMTP_PASSWORD:
-                    server.login(cfg.SMTP_USERNAME, cfg.SMTP_PASSWORD)
-                server.send_message(msg)
-        return "smtp_sent"
-    except (smtplib.SMTPException, OSError, TimeoutError) as exc:
-        logger.warning("Contact email delivery via SMTP failed: %s", type(exc).__name__)
+    except (urllib.error.URLError, TimeoutError, OSError, json.JSONDecodeError) as exc:
+        logger.warning("Contact email delivery via Resend failed: %s", type(exc).__name__)
         raise ServiceUnavailableError(
-            "Unable to deliver your message through the SMTP mail server right now. Please try again shortly.",
+            "Unable to deliver your message through the email provider right now. Please try again shortly.",
             error_code="contact_delivery_failed",
         ) from exc
 
@@ -282,7 +264,7 @@ def submit_contact_message(
     *,
     client_ip: str = "unknown",
 ) -> dict[str, str]:
-    """Validate, rate-limit, and deliver a contact submission using configured email transport."""
+    """Validate, rate-limit, and deliver a contact submission exclusively via Resend."""
     cleaned = validate_contact_submission(payload)
 
     ip_key = f"ip:{(client_ip or 'unknown').strip()}"
@@ -293,28 +275,19 @@ def submit_contact_message(
         window_seconds=cfg.CONTACT_RATE_LIMIT_WINDOW_SEC,
     )
 
-    if not cfg.contact_email_configured:
+    if not cfg.resend_configured:
         raise ServiceUnavailableError(
-            (
-                "Contact form delivery is not configured on the backend server yet. "
-                "Set CONTACT_RECIPIENT_EMAIL, CONTACT_FROM_EMAIL, and either RESEND_API_KEY "
-                "or SMTP_HOST credentials before enabling live submissions."
-            ),
+            "Contact form email delivery is currently unavailable on the backend server. Please verify the Resend configuration.",
             error_code="contact_service_not_configured",
         )
 
     body_text = _build_email_body(cleaned, client_ip)
-    if cfg.resend_configured:
-        delivery_ref = _send_via_resend(cfg, cleaned, body_text)
-        provider = "resend"
-    else:
-        delivery_ref = _send_via_smtp(cfg, cleaned, body_text)
-        provider = "smtp"
+    delivery_ref = _send_via_resend(cfg, cleaned, body_text)
 
     return {
         "status": "sent",
         "category": cleaned["category"],
         "category_label": cleaned["category_label"],
-        "provider": provider,
+        "provider": "resend",
         "delivery_ref": delivery_ref,
     }

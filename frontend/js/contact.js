@@ -171,7 +171,7 @@ export function initContactForm(doc = typeof document !== 'undefined' ? document
         let actionMessage = res.message || 'Unable to send your message right now. Please try again.';
         if (errorCode === 'contact_service_not_configured') {
           actionMessage =
-            'Email delivery is not configured on the backend server yet. Please contact the site administrator to set CONTACT_RECIPIENT_EMAIL and SMTP or RESEND_API_KEY credentials.';
+            'Email delivery is not configured on the backend server yet. Please contact the site administrator to verify the Resend email configuration.';
         } else if (res.status === 429) {
           actionMessage =
             res.message || 'Too many submissions were sent recently. Please wait a few minutes and try again.';

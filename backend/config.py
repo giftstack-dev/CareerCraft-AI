@@ -17,19 +17,13 @@ def _parse_origins(raw: str) -> List[str]:
 
 
 def _parse_int(value: str | None, default: int, minimum: int = 1) -> int:
-    if not value:
+    if not value or not value.strip():
         return default
     try:
-        parsed = int(value)
+        parsed = int(value.strip())
         return max(parsed, minimum)
     except ValueError:
         return default
-
-
-def _parse_bool(value: str | None, default: bool = True) -> bool:
-    if value is None or not value.strip():
-        return default
-    return value.strip().lower() in {"1", "true", "yes", "on"}
 
 
 def _clean_env_value(value: str | None) -> str:
@@ -89,19 +83,6 @@ class Config:
     )
     RESEND_API_KEY: str = field(
         default_factory=lambda: _clean_env_value(os.getenv("RESEND_API_KEY"))
-    )
-    SMTP_HOST: str = field(default_factory=lambda: _clean_env_value(os.getenv("SMTP_HOST")))
-    SMTP_PORT: int = field(
-        default_factory=lambda: _parse_int(os.getenv("SMTP_PORT"), default=587, minimum=1)
-    )
-    SMTP_USERNAME: str = field(
-        default_factory=lambda: _clean_env_value(os.getenv("SMTP_USERNAME"))
-    )
-    SMTP_PASSWORD: str = field(
-        default_factory=lambda: _clean_env_value(os.getenv("SMTP_PASSWORD"))
-    )
-    SMTP_USE_TLS: bool = field(
-        default_factory=lambda: _parse_bool(os.getenv("SMTP_USE_TLS"), default=True)
     )
     CONTACT_RATE_LIMIT_MAX: int = field(
         default_factory=lambda: _parse_int(
@@ -167,10 +148,5 @@ class Config:
         )
 
     @property
-    def smtp_configured(self) -> bool:
-        sender = self.CONTACT_FROM_EMAIL or self.SMTP_USERNAME
-        return bool(self.CONTACT_RECIPIENT_EMAIL and self.SMTP_HOST and sender)
-
-    @property
     def contact_email_configured(self) -> bool:
-        return self.resend_configured or self.smtp_configured
+        return self.resend_configured
