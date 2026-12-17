@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from pathlib import Path
 from dotenv import load_dotenv
 from flask import Flask, request
 from flask_cors import CORS
@@ -23,7 +24,9 @@ from routes.usage import usage_bp
 from utils.errors import AppError, error_response
 from utils.security import apply_security_headers
 
-load_dotenv()
+_BACKEND_DIR = Path(__file__).resolve().parent
+load_dotenv(_BACKEND_DIR / ".env", override=False)
+load_dotenv(override=False)
 
 
 def create_app(config_override: Config | None = None) -> Flask:
@@ -38,6 +41,16 @@ def create_app(config_override: Config | None = None) -> Flask:
     logging.basicConfig(
         level=logging.INFO if cfg.is_production else logging.DEBUG,
         format="%(asctime)s %(levelname)s %(name)s %(message)s",
+    )
+
+    summary = cfg.contact_config_summary
+    app.logger.info(
+        "Contact email configuration | RESEND_API_KEY present: %s | CONTACT_FROM_EMAIL present: %s | "
+        "CONTACT_RECIPIENT_EMAIL present: %s | selected_provider=%s",
+        "true" if summary["RESEND_API_KEY_present"] else "false",
+        "true" if summary["CONTACT_FROM_EMAIL_present"] else "false",
+        "true" if summary["CONTACT_RECIPIENT_EMAIL_present"] else "false",
+        summary["selected_provider"],
     )
 
     CORS(

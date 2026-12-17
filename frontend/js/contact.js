@@ -172,6 +172,14 @@ export function initContactForm(doc = typeof document !== 'undefined' ? document
         if (errorCode === 'contact_service_not_configured') {
           actionMessage =
             'Email delivery is not configured on the backend server yet. Please contact the site administrator to verify the Resend email configuration.';
+        } else if (errorCode === 'contact_invalid_credentials') {
+          actionMessage =
+            res.message ||
+            'Email provider authentication failed on the backend server. Please verify the Resend configuration.';
+        } else if (errorCode === 'contact_sender_restricted') {
+          actionMessage =
+            res.message ||
+            'Email delivery was blocked by an email provider sender or recipient restriction.';
         } else if (res.status === 429) {
           actionMessage =
             res.message || 'Too many submissions were sent recently. Please wait a few minutes and try again.';

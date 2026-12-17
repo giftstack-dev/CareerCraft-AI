@@ -69,11 +69,30 @@ class TestContactServiceUnit(unittest.TestCase):
             self.assertFalse(cfg.contact_email_configured)
             self.assertEqual(cfg.CONTACT_RATE_LIMIT_MAX, 5)
             self.assertEqual(cfg.CONTACT_RATE_LIMIT_WINDOW_SEC, 900)
+            self.assertEqual(
+                cfg.contact_config_summary,
+                {
+                    "RESEND_API_KEY_present": False,
+                    "CONTACT_FROM_EMAIL_present": False,
+                    "CONTACT_RECIPIENT_EMAIL_present": False,
+                    "selected_provider": "resend",
+                    "configured": False,
+                },
+            )
 
-            with self.assertRaises(ServiceUnavailableError) as ctx:
-                submit_contact_message(cfg, _valid_payload(), client_ip="203.0.113.10")
+            with self.assertLogs("services.contact_service", level="INFO") as logs:
+                with self.assertRaises(ServiceUnavailableError) as ctx:
+                    submit_contact_message(cfg, _valid_payload(), client_ip="203.0.113.10")
             self.assertEqual(ctx.exception.status_code, 503)
             self.assertEqual(ctx.exception.error_code, "contact_service_not_configured")
+            joined_logs = "\n".join(logs.output)
+            self.assertIn("RESEND_API_KEY present: false", joined_logs)
+            self.assertIn("CONTACT_FROM_EMAIL present: false", joined_logs)
+            self.assertIn("CONTACT_RECIPIENT_EMAIL present: false", joined_logs)
+            self.assertIn("selected_provider=resend", joined_logs)
+            self.assertIn("resend_request_attempted=false", joined_logs)
+            self.assertIn("upstream_http_status=none", joined_logs)
+            self.assertIn("error_category=missing_configuration", joined_logs)
 
     def test_validates_required_fields_categories_and_header_injection(self) -> None:
         with self.assertRaises(ValidationError) as ctx:
@@ -102,6 +121,71 @@ class TestContactServiceUnit(unittest.TestCase):
 
         with self.assertRaises(ValidationError):
             validate_contact_submission(_valid_payload(form_rendered_at=int((time.time() - 0.2) * 1000)))
+
+    def test_env_normalization_and_onboarding_resend_sender_supported(self) -> None:
+        env_with_quotes_and_onboarding = {
+            "RESEND_API_KEY": '"Bearer re_secret_onboarding_123"',
+            "CONTACT_FROM_EMAIL": '"CareerCraft AI <onboarding@resend.dev>"',
+            "CONTACT_RECIPIENT_EMAIL": "'owner@example.com'",
+        }
+        with patch.dict(os.environ, env_with_quotes_and_onboarding, clear=True):
+            cfg = Config(TESTING=True)
+            self.assertEqual(cfg.RESEND_API_KEY, "re_secret_onboarding_123")
+            self.assertEqual(cfg.CONTACT_FROM_EMAIL, "CareerCraft AI <onboarding@resend.dev>")
+            self.assertEqual(cfg.CONTACT_RECIPIENT_EMAIL, "owner@example.com")
+            self.assertTrue(cfg.resend_configured)
+
+        # Bare onboarding@resend.dev and RFC quoted display name are also preserved cleanly
+        with patch.dict(
+            os.environ,
+            {
+                "RESEND_API_KEY": "re_secret_bare_123",
+                "CONTACT_FROM_EMAIL": "onboarding@resend.dev",
+                "CONTACT_RECIPIENT_EMAIL": "owner@example.com",
+            },
+            clear=True,
+        ):
+            cfg_bare = Config(TESTING=True)
+            self.assertEqual(cfg_bare.CONTACT_FROM_EMAIL, "onboarding@resend.dev")
+
+            fake_resp = MagicMock()
+            fake_resp.status = 200
+            fake_resp.read.return_value = json.dumps({"id": "email_onboarding_1"}).encode("utf-8")
+            fake_cm = MagicMock()
+            fake_cm.__enter__.return_value = fake_resp
+
+            with self.assertLogs("services.contact_service", level="INFO") as logs:
+                with patch("services.contact_service.urllib.request.urlopen", return_value=fake_cm) as urlopen_mock:
+                    result = submit_contact_message(
+                        cfg_bare,
+                        _valid_payload(subject="Testing onboarding sender"),
+                        client_ip="203.0.113.15",
+                    )
+
+            self.assertEqual(result["status"], "sent")
+            self.assertEqual(result["delivery_ref"], "email_onboarding_1")
+            sent_payload = json.loads(urlopen_mock.call_args[0][0].data.decode("utf-8"))
+            self.assertEqual(sent_payload["from"], "onboarding@resend.dev")
+
+            joined_logs = "\n".join(logs.output)
+            self.assertIn("RESEND_API_KEY present: true", joined_logs)
+            self.assertIn("CONTACT_FROM_EMAIL present: true", joined_logs)
+            self.assertIn("CONTACT_RECIPIENT_EMAIL present: true", joined_logs)
+            self.assertIn("selected_provider=resend", joined_logs)
+            self.assertIn("resend_request_attempted=true", joined_logs)
+            self.assertIn("upstream_http_status=200", joined_logs)
+            self.assertIn("error_category=none", joined_logs)
+            # Ensure sensitive fields are never logged
+            for secret_or_pii in (
+                "re_secret_bare_123",
+                "onboarding@resend.dev",
+                "owner@example.com",
+                "ada@example.com",
+                "Ada Lovelace",
+                "Testing onboarding sender",
+                "two-page PDF CV",
+            ):
+                self.assertNotIn(secret_or_pii, joined_logs)
 
     def test_resend_operates_without_smtp_and_defaults_to_5_per_15_minutes(self) -> None:
         env_without_smtp_or_limits = {
@@ -145,15 +229,17 @@ class TestContactServiceUnit(unittest.TestCase):
                 self.assertEqual(urlopen_mock.call_count, 5)
 
                 # 6th submission within window is blocked with 429
-                with self.assertRaises(RateLimitError) as rl_ctx:
-                    submit_contact_message(
-                        cfg,
-                        _valid_payload(subject="Enquiry #6"),
-                        client_ip="203.0.113.42",
-                    )
+                with self.assertLogs("services.contact_service", level="INFO") as rl_logs:
+                    with self.assertRaises(RateLimitError) as rl_ctx:
+                        submit_contact_message(
+                            cfg,
+                            _valid_payload(subject="Enquiry #6"),
+                            client_ip="203.0.113.42",
+                        )
                 self.assertEqual(rl_ctx.exception.status_code, 429)
                 self.assertEqual(rl_ctx.exception.error_code, "contact_rate_limit_exceeded")
                 self.assertTrue(rl_ctx.exception.details.get("retry_after_seconds", 0) > 0)
+                self.assertIn("error_category=rate_limited_local", "\n".join(rl_logs.output))
                 # Ensure rejected 6th attempt never calls Resend
                 self.assertEqual(urlopen_mock.call_count, 5)
 
@@ -193,44 +279,105 @@ class TestContactServiceUnit(unittest.TestCase):
             self.assertEqual(sent_payload["to"], ["inbox@example.com"])
             self.assertEqual(sent_payload["reply_to"], "ada@example.com")
 
-    def test_resend_rejection_timeout_or_missing_id_never_reports_success(self) -> None:
+    def test_distinguishes_invalid_credentials_sender_restrictions_rate_limits_and_upstream_failures(self) -> None:
         cfg = Config(
             TESTING=True,
             CONTACT_RECIPIENT_EMAIL="inbox@example.com",
-            CONTACT_FROM_EMAIL="noreply@example.com",
+            CONTACT_FROM_EMAIL="onboarding@resend.dev",
             RESEND_API_KEY="re_test_key_value",
-            CONTACT_RATE_LIMIT_MAX=10,
+            CONTACT_RATE_LIMIT_MAX=20,
         )
 
-        # 1. Provider returns HTTP 403 / 422 / 500
-        http_err = urllib.error.HTTPError(
+        # 1. Invalid credentials (401 / 403 invalid_api_key)
+        cred_err = urllib.error.HTTPError(
+            RESEND_EMAILS_URL,
+            401,
+            "Unauthorized",
+            hdrs=None,
+            fp=io.BytesIO(b'{"name":"invalid_api_key","message":"API key is invalid"}'),
+        )
+        with self.assertLogs("services.contact_service", level="INFO") as logs_cred:
+            with patch("services.contact_service.urllib.request.urlopen", side_effect=cred_err):
+                with self.assertRaises(ServiceUnavailableError) as err_ctx:
+                    submit_contact_message(cfg, _valid_payload(), client_ip="203.0.113.60")
+        self.assertEqual(err_ctx.exception.error_code, "contact_invalid_credentials")
+        self.assertIn("upstream_http_status=401", "\n".join(logs_cred.output))
+        self.assertIn("error_category=invalid_credentials", "\n".join(logs_cred.output))
+
+        # 2. Sender / onboarding@resend.dev recipient restriction (403 validation_error)
+        sender_err = urllib.error.HTTPError(
             RESEND_EMAILS_URL,
             403,
             "Forbidden",
             hdrs=None,
-            fp=io.BytesIO(b'{"message":"Invalid API key"}'),
+            fp=io.BytesIO(
+                b'{"name":"validation_error","message":"You can only send testing emails to your own email address (owner@example.com)."}'
+            ),
         )
-        with patch("services.contact_service.urllib.request.urlopen", side_effect=http_err):
-            with self.assertRaises(ServiceUnavailableError) as err_ctx:
-                submit_contact_message(cfg, _valid_payload(), client_ip="203.0.113.60")
-            self.assertEqual(err_ctx.exception.error_code, "contact_delivery_failed")
+        with self.assertLogs("services.contact_service", level="INFO") as logs_sender:
+            with patch("services.contact_service.urllib.request.urlopen", side_effect=sender_err):
+                with self.assertRaises(ServiceUnavailableError) as sender_ctx:
+                    submit_contact_message(cfg, _valid_payload(), client_ip="203.0.113.61")
+        self.assertEqual(sender_ctx.exception.error_code, "contact_sender_restricted")
+        joined_sender_logs = "\n".join(logs_sender.output)
+        self.assertIn("upstream_http_status=403", joined_sender_logs)
+        self.assertIn("error_category=sender_restriction", joined_sender_logs)
+        self.assertNotIn("owner@example.com", joined_sender_logs)
 
-        # 2. Provider connection failure
-        with patch("services.contact_service.urllib.request.urlopen", side_effect=urllib.error.URLError("DNS error")):
-            with self.assertRaises(ServiceUnavailableError) as net_ctx:
-                submit_contact_message(cfg, _valid_payload(), client_ip="203.0.113.61")
-            self.assertEqual(net_ctx.exception.error_code, "contact_delivery_failed")
+        # 3. Upstream Resend rate limit (429)
+        rate_err = urllib.error.HTTPError(
+            RESEND_EMAILS_URL,
+            429,
+            "Too Many Requests",
+            hdrs={"Retry-After": "45"},
+            fp=io.BytesIO(b'{"name":"rate_limit_exceeded","message":"Too many requests"}'),
+        )
+        with self.assertLogs("services.contact_service", level="INFO") as logs_rl:
+            with patch("services.contact_service.urllib.request.urlopen", side_effect=rate_err):
+                with self.assertRaises(RateLimitError) as rl_ctx:
+                    submit_contact_message(cfg, _valid_payload(), client_ip="203.0.113.62")
+        self.assertEqual(rl_ctx.exception.status_code, 429)
+        self.assertEqual(rl_ctx.exception.error_code, "contact_provider_rate_limit")
+        self.assertEqual(rl_ctx.exception.details.get("retry_after_seconds"), 45)
+        self.assertIn("upstream_http_status=429", "\n".join(logs_rl.output))
+        self.assertIn("error_category=provider_rate_limit", "\n".join(logs_rl.output))
 
-        # 3. Provider returns 200 without an acceptance ID
+        # 4. Upstream 5xx service failure
+        srv_err = urllib.error.HTTPError(
+            RESEND_EMAILS_URL,
+            502,
+            "Bad Gateway",
+            hdrs=None,
+            fp=io.BytesIO(b'{"name":"application_error","message":"Upstream error"}'),
+        )
+        with self.assertLogs("services.contact_service", level="INFO") as logs_502:
+            with patch("services.contact_service.urllib.request.urlopen", side_effect=srv_err):
+                with self.assertRaises(ServiceUnavailableError) as srv_ctx:
+                    submit_contact_message(cfg, _valid_payload(), client_ip="203.0.113.63")
+        self.assertEqual(srv_ctx.exception.error_code, "contact_delivery_failed")
+        self.assertIn("upstream_http_status=502", "\n".join(logs_502.output))
+        self.assertIn("error_category=upstream_service_failure", "\n".join(logs_502.output))
+
+        # 5. Provider connection failure
+        with self.assertLogs("services.contact_service", level="INFO") as logs_net:
+            with patch("services.contact_service.urllib.request.urlopen", side_effect=urllib.error.URLError("DNS error")):
+                with self.assertRaises(ServiceUnavailableError) as net_ctx:
+                    submit_contact_message(cfg, _valid_payload(), client_ip="203.0.113.64")
+        self.assertEqual(net_ctx.exception.error_code, "contact_delivery_failed")
+        self.assertIn("error_category=upstream_network_error", "\n".join(logs_net.output))
+
+        # 6. Provider returns 200 without an acceptance ID
         empty_resp = MagicMock()
         empty_resp.status = 200
         empty_resp.read.return_value = json.dumps({}).encode("utf-8")
         empty_cm = MagicMock()
         empty_cm.__enter__.return_value = empty_resp
-        with patch("services.contact_service.urllib.request.urlopen", return_value=empty_cm):
-            with self.assertRaises(ServiceUnavailableError) as id_ctx:
-                submit_contact_message(cfg, _valid_payload(), client_ip="203.0.113.62")
-            self.assertEqual(id_ctx.exception.error_code, "contact_delivery_failed")
+        with self.assertLogs("services.contact_service", level="INFO") as logs_id:
+            with patch("services.contact_service.urllib.request.urlopen", return_value=empty_cm):
+                with self.assertRaises(ServiceUnavailableError) as id_ctx:
+                    submit_contact_message(cfg, _valid_payload(), client_ip="203.0.113.65")
+        self.assertEqual(id_ctx.exception.error_code, "contact_delivery_failed")
+        self.assertIn("error_category=upstream_invalid_response", "\n".join(logs_id.output))
 
     def test_frontend_never_exposes_resend_or_contact_secrets(self) -> None:
         sensitive_tokens = (

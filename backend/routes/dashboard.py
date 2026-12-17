@@ -183,6 +183,7 @@ def health_check():
     checks: dict[str, Any] = {
         "supabase_configured": cfg.supabase_configured,
         "gemini_configured": cfg.gemini_configured,
+        "contact_email_configured": cfg.contact_email_configured,
         "max_upload_size_mb": cfg.MAX_UPLOAD_SIZE_MB,
     }
 

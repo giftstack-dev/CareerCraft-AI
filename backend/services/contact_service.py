@@ -203,6 +203,132 @@ def _build_email_body(cleaned: dict[str, str], client_ip: str) -> str:
     )
 
 
+def _bool_flag(value: bool) -> str:
+    return "true" if value else "false"
+
+
+def _log_contact_diagnostic(
+    cfg: Config,
+    *,
+    level: int,
+    resend_attempted: bool,
+    upstream_http_status: int | None,
+    error_category: str,
+) -> None:
+    """Log safe contact delivery diagnostics without secrets, emails, or message content."""
+    logger.log(
+        level,
+        "Contact delivery diagnostic | RESEND_API_KEY present: %s | CONTACT_FROM_EMAIL present: %s | "
+        "CONTACT_RECIPIENT_EMAIL present: %s | selected_provider=resend | "
+        "resend_request_attempted=%s | upstream_http_status=%s | error_category=%s",
+        _bool_flag(bool(cfg.RESEND_API_KEY)),
+        _bool_flag(bool(cfg.CONTACT_FROM_EMAIL)),
+        _bool_flag(bool(cfg.CONTACT_RECIPIENT_EMAIL)),
+        _bool_flag(resend_attempted),
+        upstream_http_status if upstream_http_status is not None else "none",
+        error_category,
+    )
+
+
+def _classify_resend_http_error(
+    status_code: int,
+    raw_body: str,
+    headers: Any = None,
+) -> tuple[str, str, str, int]:
+    """Classify Resend HTTP errors into sanitized category, error_code, safe message, and status."""
+    name = ""
+    message = ""
+    if raw_body:
+        try:
+            parsed = json.loads(raw_body)
+            if isinstance(parsed, dict):
+                name = str(parsed.get("name") or "").strip().lower()
+                message = str(parsed.get("message") or "").strip().lower()
+        except json.JSONDecodeError:
+            message = raw_body.strip().lower()
+
+    if status_code == 429 or name in (
+        "rate_limit_exceeded",
+        "daily_quota_exceeded",
+        "monthly_quota_exceeded",
+    ):
+        retry_after = 60
+        if headers is not None and hasattr(headers, "get"):
+            raw_retry = str(headers.get("Retry-After") or "").strip()
+            if raw_retry.isdigit():
+                retry_after = max(1, int(raw_retry))
+        return (
+            "provider_rate_limit",
+            "contact_provider_rate_limit",
+            "The email delivery service is temporarily rate limited. Please wait a few minutes and try again.",
+            retry_after,
+        )
+
+    if (
+        status_code == 401
+        or name in ("missing_api_key", "invalid_api_key", "restricted_api_key")
+        or "api key" in message
+        or "invalid_api_key" in message
+        or "unauthorized" in message
+    ):
+        return (
+            "invalid_credentials",
+            "contact_invalid_credentials",
+            "Email provider authentication failed on the backend server. Please verify the Resend API key.",
+            0,
+        )
+
+    if (
+        status_code in (403, 422)
+        or name in ("validation_error", "invalid_from_address")
+        or any(
+            token in message
+            for token in (
+                "testing emails",
+                "not verified",
+                "verify a domain",
+                "sender",
+                "from address",
+                "onboarding@resend.dev",
+            )
+        )
+    ):
+        return (
+            "sender_restriction",
+            "contact_sender_restricted",
+            (
+                "Email delivery was blocked by an email provider sender or recipient restriction "
+                "(such as an unverified domain or Resend testing-sender recipient rule)."
+            ),
+            0,
+        )
+
+    if status_code == 400:
+        if any(token in message for token in ("from", "to", "domain", "recipient", "sender")):
+            return (
+                "sender_restriction",
+                "contact_sender_restricted",
+                (
+                    "Email delivery was blocked by an email provider sender or recipient restriction "
+                    "(such as an unverified domain or invalid sender format)."
+                ),
+                0,
+            )
+        return (
+            "upstream_client_error",
+            "contact_delivery_failed",
+            "Unable to deliver your message through the email provider right now. Please try again shortly.",
+            0,
+        )
+
+    return (
+        "upstream_service_failure",
+        "contact_delivery_failed",
+        "The email delivery provider is temporarily unavailable. Please try again shortly.",
+        0,
+    )
+
+
 def _send_via_resend(cfg: Config, cleaned: dict[str, str], body_text: str) -> str:
     """Deliver contact email through the Resend HTTPS API and require an accepted delivery ID."""
     payload = json.dumps(
@@ -229,6 +355,13 @@ def _send_via_resend(cfg: Config, cleaned: dict[str, str], body_text: str) -> st
         with urllib.request.urlopen(req, timeout=15) as resp:
             raw = resp.read().decode("utf-8", errors="replace")
             if resp.status < 200 or resp.status >= 300:
+                _log_contact_diagnostic(
+                    cfg,
+                    level=logging.WARNING,
+                    resend_attempted=True,
+                    upstream_http_status=resp.status,
+                    error_category="upstream_service_failure",
+                )
                 raise ServiceUnavailableError(
                     "Unable to deliver your message right now. Please try again later.",
                     error_code="contact_delivery_failed",
@@ -238,22 +371,76 @@ def _send_via_resend(cfg: Config, cleaned: dict[str, str], body_text: str) -> st
                 str(parsed.get("id") or "").strip() if isinstance(parsed, dict) else ""
             )
             if not delivery_id:
-                logger.warning("Resend returned 2xx response without an accepted message ID.")
+                _log_contact_diagnostic(
+                    cfg,
+                    level=logging.WARNING,
+                    resend_attempted=True,
+                    upstream_http_status=resp.status,
+                    error_category="upstream_invalid_response",
+                )
                 raise ServiceUnavailableError(
                     "Email provider did not confirm message acceptance. Please try again shortly.",
                     error_code="contact_delivery_failed",
                 )
+            _log_contact_diagnostic(
+                cfg,
+                level=logging.INFO,
+                resend_attempted=True,
+                upstream_http_status=resp.status,
+                error_category="none",
+            )
             return delivery_id
     except urllib.error.HTTPError as exc:
-        logger.warning("Contact email delivery via Resend returned HTTP %s", exc.code)
+        raw_err = ""
+        try:
+            raw_err = exc.read().decode("utf-8", errors="replace")
+        except Exception:  # noqa: BLE001
+            raw_err = ""
+
+        error_category, app_error_code, user_message, retry_after = _classify_resend_http_error(
+            exc.code,
+            raw_err,
+            getattr(exc, "headers", None),
+        )
+        _log_contact_diagnostic(
+            cfg,
+            level=logging.WARNING,
+            resend_attempted=True,
+            upstream_http_status=exc.code,
+            error_category=error_category,
+        )
+        if error_category == "provider_rate_limit":
+            raise RateLimitError(
+                message=user_message,
+                error_code=app_error_code,
+                details={"retry_after_seconds": retry_after},
+            ) from exc
+        raise ServiceUnavailableError(
+            user_message,
+            error_code=app_error_code,
+        ) from exc
+    except json.JSONDecodeError as exc:
+        _log_contact_diagnostic(
+            cfg,
+            level=logging.WARNING,
+            resend_attempted=True,
+            upstream_http_status=None,
+            error_category="upstream_invalid_response",
+        )
         raise ServiceUnavailableError(
             "Unable to deliver your message through the email provider right now. Please try again shortly.",
             error_code="contact_delivery_failed",
         ) from exc
-    except (urllib.error.URLError, TimeoutError, OSError, json.JSONDecodeError) as exc:
-        logger.warning("Contact email delivery via Resend failed: %s", type(exc).__name__)
+    except (urllib.error.URLError, TimeoutError, OSError) as exc:
+        _log_contact_diagnostic(
+            cfg,
+            level=logging.WARNING,
+            resend_attempted=True,
+            upstream_http_status=None,
+            error_category="upstream_network_error",
+        )
         raise ServiceUnavailableError(
-            "Unable to deliver your message through the email provider right now. Please try again shortly.",
+            "Unable to reach the email delivery provider right now. Please try again shortly.",
             error_code="contact_delivery_failed",
         ) from exc
 
@@ -269,13 +456,30 @@ def submit_contact_message(
 
     ip_key = f"ip:{(client_ip or 'unknown').strip()}"
     email_key = f"email:{cleaned['email']}"
-    _contact_rate_limiter.check_and_record(
-        [ip_key, email_key],
-        max_requests=cfg.CONTACT_RATE_LIMIT_MAX,
-        window_seconds=cfg.CONTACT_RATE_LIMIT_WINDOW_SEC,
-    )
+    try:
+        _contact_rate_limiter.check_and_record(
+            [ip_key, email_key],
+            max_requests=cfg.CONTACT_RATE_LIMIT_MAX,
+            window_seconds=cfg.CONTACT_RATE_LIMIT_WINDOW_SEC,
+        )
+    except RateLimitError:
+        _log_contact_diagnostic(
+            cfg,
+            level=logging.WARNING,
+            resend_attempted=False,
+            upstream_http_status=None,
+            error_category="rate_limited_local",
+        )
+        raise
 
     if not cfg.resend_configured:
+        _log_contact_diagnostic(
+            cfg,
+            level=logging.ERROR,
+            resend_attempted=False,
+            upstream_http_status=None,
+            error_category="missing_configuration",
+        )
         raise ServiceUnavailableError(
             "Contact form email delivery is currently unavailable on the backend server. Please verify the Resend configuration.",
             error_code="contact_service_not_configured",

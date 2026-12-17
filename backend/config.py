@@ -28,8 +28,17 @@ def _parse_int(value: str | None, default: int, minimum: int = 1) -> int:
 
 def _clean_env_value(value: str | None) -> str:
     cleaned = (value or "").strip()
+    if len(cleaned) >= 2 and cleaned[0] == cleaned[-1] and cleaned[0] in ('"', "'"):
+        cleaned = cleaned[1:-1].strip()
     if cleaned.startswith(("your_", "replace_", "backend_only_secret")):
         return ""
+    return cleaned
+
+
+def _clean_api_key_value(value: str | None) -> str:
+    cleaned = _clean_env_value(value)
+    if cleaned.lower().startswith("bearer "):
+        cleaned = cleaned[7:].strip()
     return cleaned
 
 
@@ -82,7 +91,7 @@ class Config:
         default_factory=lambda: _clean_env_value(os.getenv("CONTACT_FROM_EMAIL"))
     )
     RESEND_API_KEY: str = field(
-        default_factory=lambda: _clean_env_value(os.getenv("RESEND_API_KEY"))
+        default_factory=lambda: _clean_api_key_value(os.getenv("RESEND_API_KEY"))
     )
     CONTACT_RATE_LIMIT_MAX: int = field(
         default_factory=lambda: _parse_int(
@@ -150,3 +159,13 @@ class Config:
     @property
     def contact_email_configured(self) -> bool:
         return self.resend_configured
+
+    @property
+    def contact_config_summary(self) -> dict[str, object]:
+        return {
+            "RESEND_API_KEY_present": bool(self.RESEND_API_KEY),
+            "CONTACT_FROM_EMAIL_present": bool(self.CONTACT_FROM_EMAIL),
+            "CONTACT_RECIPIENT_EMAIL_present": bool(self.CONTACT_RECIPIENT_EMAIL),
+            "selected_provider": "resend",
+            "configured": self.resend_configured,
+        }
